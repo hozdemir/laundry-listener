@@ -1,0 +1,156 @@
+# How the detector works
+
+This page explains how the device turns microphone audio into a "the washer
+finished" notification, and why it is built this way. For wiring and setup, see
+the [README](../README.md).
+
+## The problem
+
+Most washing machines and dryers play a short signal when a cycle ends. Some
+play a melody. Many, including cheap ones, play a plain beep: one frequency,
+repeated a few times. The two machines often stand next to each other, so one
+microphone hears both. The device must say which machine finished, and it must
+ignore speech, music, the spin cycle and the other machine.
+
+A plain beep carries three things that tell machines apart:
+
+- its **frequency**, such as 2.7 kHz or 4 kHz,
+- the **length** of each beep and of the gaps between beeps,
+- the **number** of beeps.
+
+The detector matches all three. Two machines that beep at the same frequency,
+with the same timing, cannot be told apart by sound. In that case the device
+still reports that a machine finished.
+
+## Pipeline
+
+Audio flows through four stages. Each stage has one job and one data type.
+
+```
+I2S mic ──► frames ──► ToneTracker (one per frequency) ──► ToneEvent
+                                                            │
+                         PatternMatcher (one per profile) ◄─┘
+                                       │
+                                       ▼
+                              on_detected trigger ──► notify script
+```
+
+1. **Frames.** The microphone delivers 16 kHz mono samples. The detector cuts
+   them into frames of 256 samples (16 ms).
+2. **ToneTracker.** For each distinct profile frequency, a Goertzel filter
+   measures how much of the frame's energy sits at that frequency. A Goertzel
+   filter is a single-bin DFT: it costs a few multiply-adds per sample, which
+   fits the ESP32-C3's lack of a floating-point unit. A frame counts as "tone
+   on" when the frame is loud enough (`min_level`, in dBFS) and the tonal ratio
+   is above `tonality`. The tracker bridges dropouts of up to
+   `release_frames` frames. When a tone ends, the tracker emits a `ToneEvent`.
+3. **PatternMatcher.** Each profile owns a small state machine that walks
+   through the profile's notes. A matching tone advances it. A wrong tone or
+   a gap longer than `max_gap` resets it. When the last note matches, the
+   profile fires and then ignores further matches for `cooldown`.
+4. **Notify.** The ESPHome YAML turns each match into Home Assistant, ntfy and
+   Telegram messages.
+
+Time comes from the sample count, not from the wall clock. The same audio
+always gives the same events, so the host tests are deterministic.
+
+## Data shapes
+
+The core is plain C++ in `firmware/components/beep_detector/beep_core.h`. It
+has no ESPHome dependency, so the tests compile it on a laptop.
+
+```cpp
+namespace beep {
+
+struct Note {            // one expected tone
+  float freq_hz;
+  uint32_t min_ms;
+  uint32_t max_ms;
+};
+
+struct Profile {         // one machine
+  std::string name;
+  std::vector<Note> notes;
+  uint32_t max_gap_ms;   // longest silence allowed between two notes
+  uint32_t cooldown_ms;  // ignore repeats after a match
+};
+
+struct ToneEvent {       // one finished tone on one frequency channel
+  uint8_t channel;
+  uint32_t start_ms;
+  uint32_t duration_ms;
+};
+
+}  // namespace beep
+```
+
+A plain-beep profile and a melody profile are the same type. In YAML,
+`beeps: 3` with one `frequency` expands into three identical notes. A melody
+lists its notes one by one. The expansion happens once, in the ESPHome config
+validation, so the C++ only knows about notes.
+
+Profiles that share a frequency share one `ToneTracker` channel. Frequencies
+closer than one Goertzel bin (`sample_rate / frame_size`, 62.5 Hz at the
+defaults) are rejected at config time, because the trackers could not tell
+them apart.
+
+### Matcher states
+
+| State | Event | Next state |
+|---|---|---|
+| `Idle` | tone matches note 0 | `InProgress(1)`, or fire if the profile has one note |
+| `Idle` | anything else | `Idle` |
+| `InProgress(k)` | tone starts more than `max_gap` after the last note ended | reset, then handle the tone from `Idle` |
+| `InProgress(k)` | tone matches note k | `InProgress(k+1)`, or fire at the last note |
+| `InProgress(k)` | tone on one of the profile's channels that does not match note k | reset, then handle the tone from `Idle` |
+| any | tone on a channel the profile does not use | unchanged |
+| `Cooldown` | until `cooldown` passes | `Cooldown` |
+
+The last row keeps the other machine's beeps from breaking a match in
+progress, as long as the two machines beep at different frequencies.
+
+## Learn mode
+
+You do not know your machine's beep frequency up front. Learn mode finds it.
+While learn mode is on, the detector estimates the frequency of every loud,
+stable tone from its zero-crossing rate and logs one line per tone:
+
+```
+[beep_detector] learn: tone 2734 Hz, 412 ms, gap 588 ms
+```
+
+Zero-crossing counting is cheap and accurate for a clean beep. Broadband noise,
+such as the drum, has an unstable rate from frame to frame, so learn mode skips
+it. Copy the frequency and timing into a profile and turn learn mode off.
+
+You can also record the beep with a phone and run
+`tools/beep_analyze.py recording.wav`. The script prints the tones it finds and
+a ready-to-paste profile.
+
+## Fallback: running, then silent
+
+A missed beep must not mean a missed notification. The firmware also uses
+ESPHome's `sound_level` sensor. When the room stays loud for
+`run_min_time` and then stays quiet for `quiet_time`, the device sends "a
+machine finished". It cannot say which machine. If a beep profile fired in the
+last few minutes, the fallback stays silent, so you get one message, not two.
+
+## Notifications
+
+One ESPHome script, `notify`, sends every message. Each channel is a
+substitution flag, so you turn channels on in your YAML without editing the
+script:
+
+- **Home Assistant:** an `event` entity per machine, plus a
+  `esphome.laundry_finished` event for automations.
+- **ntfy:** an HTTP POST to your topic.
+- **Telegram:** a `sendMessage` call to your bot.
+
+## Hardware choices
+
+- **ESP32-C3 SuperMini.** 22.5 × 18 mm, USB-C, about 2 USD.
+- **INMP441.** A digital I2S MEMS microphone. It sends samples as bits, so the
+  analog noise of the ESP32's ADC never reaches the audio. Analog modules such
+  as the MAX4466 are cheaper by cents and much noisier.
+- **No PCB.** Six wires connect the two boards. All six land on the same
+  header row of the SuperMini.
