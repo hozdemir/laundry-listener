@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 380" width="640" height="380" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <rect width="640" height="380" fill="#ffffff"/>
+
+  <!-- ESP32-C3 SuperMini, USB-C at the top, the used pin row on the right -->
+  <text x="110" y="28" text-anchor="middle" font-weight="bold">ESP32-C3 SuperMini</text>
+  <rect x="88" y="40" width="44" height="18" rx="4" fill="#9aa0a6"/>
+  <text x="110" y="53" text-anchor="middle" font-size="10" fill="#fff">USB-C</text>
+  <rect x="40" y="56" width="140" height="300" rx="6" fill="#1f3b73"/>
+  <rect x="62" y="150" width="56" height="56" fill="#c0c4c8"/>
+  <text x="90" y="182" text-anchor="middle" font-size="10">ESP32-C3</text>
+  <g font-size="12" fill="#fff" text-anchor="end">
+    <text x="160" y="94">5V</text>
+    <text x="160" y="128">GND</text>
+    <text x="160" y="162">3V3</text>
+    <text x="160" y="196">GPIO4</text>
+    <text x="160" y="230">GPIO3</text>
+    <text x="160" y="264">GPIO2</text>
+    <text x="160" y="298">GPIO1</text>
+    <text x="160" y="332">GPIO0</text>
+  </g>
+  <g fill="#d4af37">
+    <circle cx="172" cy="90" r="5"/><circle cx="172" cy="124" r="5"/>
+    <circle cx="172" cy="158" r="5"/><circle cx="172" cy="192" r="5"/>
+    <circle cx="172" cy="226" r="5"/><circle cx="172" cy="260" r="5"/>
+    <circle cx="172" cy="294" r="5"/><circle cx="172" cy="328" r="5"/>
+  </g>
+
+  <!-- INMP441 module -->
+  <rect x="440" y="120" width="160" height="200" rx="30" fill="#2e7d32"/>
+  <text x="520" y="306" text-anchor="middle" font-weight="bold" fill="#fff">INMP441</text>
+  <circle cx="520" cy="220" r="10" fill="#111"/>
+  <text x="520" y="250" text-anchor="middle" font-size="10" fill="#fff">sound port</text>
+  <g font-size="12" fill="#fff">
+    <text x="462" y="158">VDD</text>
+    <text x="462" y="200">GND</text>
+    <text x="462" y="242">SD</text>
+    <text x="462" y="284">L/R</text>
+    <text x="556" y="158">SCK</text>
+    <text x="556" y="200">WS</text>
+  </g>
+  <g fill="#d4af37">
+    <circle cx="452" cy="154" r="5"/><circle cx="452" cy="196" r="5"/>
+    <circle cx="452" cy="238" r="5"/><circle cx="452" cy="280" r="5"/>
+    <circle cx="588" cy="154" r="5"/><circle cx="588" cy="196" r="5"/>
+  </g>
+
+  <!-- wires -->
+  <g fill="none" stroke-width="3" stroke-linecap="round">
+    <path d="M172 158 H300 V154 H452" stroke="#d32f2f"/>
+    <path d="M172 124 H320 V196 H452" stroke="#000000"/>
+    <path d="M172 192 H360 V100 H620 V154 H588" stroke="#f9a825"/>
+    <path d="M172 226 H380 V80 H630 V196 H588" stroke="#1976d2"/>
+    <path d="M172 294 H340 V238 H452" stroke="#7b1fa2"/>
+    <path d="M452 196 H438 V280 H452" stroke="#000000" stroke-dasharray="6 4"/>
+  </g>
+
+  <!-- legend -->
+  <g font-size="11">
+    <text x="210" y="340">3V3 → VDD</text>
+    <text x="300" y="340">GND → GND</text>
+    <text x="400" y="340">GPIO4 → SCK</text>
+    <text x="500" y="340">GPIO3 → WS</text>
+    <text x="210" y="362">GPIO1 → SD</text>
+    <text x="300" y="362">L/R → GND (jumper on the module, dashed)</text>
+  </g>
+</svg>

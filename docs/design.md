@@ -152,5 +152,6 @@ script:
 - **INMP441.** A digital I2S MEMS microphone. It sends samples as bits, so the
   analog noise of the ESP32's ADC never reaches the audio. Analog modules such
   as the MAX4466 are cheaper by cents and much noisier.
-- **No PCB.** Six wires connect the two boards. All six land on the same
-  header row of the SuperMini.
+- **No PCB.** Five wires connect the two boards, and a jumper on the
+  microphone ties L/R to GND. All five wires land on the same header row of
+  the SuperMini. See [the wiring guide](wiring.md).
