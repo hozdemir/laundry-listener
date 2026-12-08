@@ -1,0 +1,16 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# ESPHome build output and secrets
+firmware/.esphome/
+firmware/secrets.yaml
+
+# Host test build output
+tests/build/
+
+# IDEs and OS
+.idea/
+.vscode/
+.DS_Store
