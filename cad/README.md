@@ -34,8 +34,8 @@ base keeps `WALL - RABBET_W` (1.0 mm) and the tongue is `RABBET_W - LID_FIT`
 (0.8 mm). The script refuses values that make either half thinner than
 0.8 mm.
 
-![Case, closed](../docs/images/case-iso.svg)
-![Case, exploded](../docs/images/case-exploded.svg)
+![Case, closed](../docs/images/render-closed.png)
+![Case, exploded](../docs/images/render-exploded.png)
 ![Section through the sound port](../docs/images/case-section.svg)
 
 ## Files
@@ -44,6 +44,7 @@ base keeps `WALL - RABBET_W` (1.0 mm) and the tongue is `RABBET_W - LID_FIT`
 |---|---|
 | `case.py` | The parametric model. Edit the numbers at the top. |
 | `check_case.py` | Proves the parts fit. Exits non-zero on failure. |
+| `render.py` | Draws the shaded pictures in `docs/images/render-*.png`. |
 | `out/case_base.stl`, `out/case_lid.stl` | Ready to slice. The lid is already flipped. |
 | `out/case_base.step`, `out/case_lid.step` | The parts for CAD, in assembled position. |
 | `out/case_assembly.step` | Base, lid, and simple models of both boards, magnets and gasket. |
@@ -60,6 +61,7 @@ base keeps `WALL - RABBET_W` (1.0 mm) and the tongue is `RABBET_W - LID_FIT`
    ```sh
    .venv/bin/python cad/case.py
    .venv/bin/python cad/check_case.py
+   .venv/bin/python cad/render.py   # optional: redraw the pictures
    ```
 
 `case.py` rewrites everything in `cad/out/` and the `docs/images/case-*.svg`

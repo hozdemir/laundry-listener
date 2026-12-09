@@ -84,19 +84,20 @@ machines can hear both, and tell them apart by pitch and rhythm.
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="docs/images/case-iso.svg" alt="Closed case with sound port and USB-C port"><br><sub>Closed. Sound port on top, a receptacle-sized USB-C hole at the end.</sub></td>
-    <td align="center" width="50%"><img src="docs/images/case-exploded.svg" alt="Exploded view of base, board and lid"><br><sub>Exploded. The board sits in the base, the microphone in the lid.</sub></td>
+    <td align="center" width="50%"><img src="docs/images/render-mounted.png" alt="The device mounted upright on the side of a machine, USB-C cable hanging down"><br><sub>Mounted on the side of the machine. The cable hangs straight down.</sub></td>
+    <td align="center" width="50%"><img src="docs/images/render-closed.png" alt="Closed case with sound port and USB-C port"><br><sub>Closed. Sound port in the lid, a receptacle-sized USB-C hole at the end.</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/images/case-lid-inside.svg" alt="Inside of the lid with the microphone pocket"><br><sub>Inside the lid. The pocket takes round and square modules.</sub></td>
-    <td align="center"><img src="docs/images/case-section-mic.svg" alt="Section through the sound port"><br><sub>Section. Funnel port, foam gasket, microphone, magnets.</sub></td>
+    <td align="center"><img src="docs/images/render-exploded.png" alt="Exploded view of base, board, microphone and lid"><br><sub>Exploded. The board sits in the base, the microphone in the lid.</sub></td>
+    <td align="center"><img src="docs/images/case-section-mic.svg" alt="Section through the sound port"><br><sub>Section. Stepped lid joint, funnel port, gasket, microphone, magnets.</sub></td>
   </tr>
 </table>
 
 The model is a [CadQuery](https://cadquery.readthedocs.io) script: every size
 is a commented number at the top of [`cad/case.py`](cad/case.py). Change a
 number, run the script, and new STEP and STL files appear in `cad/out/`. A
-check script proves that the boards still fit. See
+check script proves that the boards still fit, and `cad/render.py` redraws
+these pictures. See
 [the case guide](cad/README.md).
 
 ## Build one
@@ -245,6 +246,7 @@ tests/                         host tests; run tests/run.sh
 cad/
   case.py                      parametric case model
   check_case.py                fit checks
+  render.py                    shaded renders for the docs
   out/                         STEP and STL files
 docs/                          BOM, wiring, setup, design notes
 ```
