@@ -95,6 +95,21 @@ def silence_has_no_tones(tmp: Path) -> None:
     check(tones == [], f"noise: expected no tones\n{out}")
 
 
+def close_frequencies_stay_a_bin_apart() -> None:
+    """Grouping chains on the nearest tone, so group means never end up closer
+    than one bin, which the firmware would reject."""
+    print("close frequencies")
+    sys.path.insert(0, str(TOOL.parent))
+    import beep_analyze as ba
+
+    tones = [ba.Tone(f, i * 0.6, 0.3) for i, f in enumerate([1000.0, 1060.0, 1063.0])]
+    text = ba.profile_yaml(tones, "Washer")
+    freqs = sorted({int(f) for f in re.findall(r"(\d+)Hz", text)})
+    gaps_ok = all(b - a >= ba.DEVICE_BIN_HZ for a, b in zip(freqs, freqs[1:]))
+    check(gaps_ok, f"printed frequencies {freqs} are at least one bin apart")
+    check(freqs == [1041], f"the three tones merge into one frequency, got {freqs}")
+
+
 def help_works() -> None:
     print("--help")
     out = subprocess.run([sys.executable, str(TOOL), "--help"], capture_output=True, text=True)
@@ -110,6 +125,7 @@ def main() -> int:
         plain_beeps(tmp, 22050, 4, 2, "stereo22k32")
         melody(tmp)
         silence_has_no_tones(tmp)
+        close_frequencies_stay_a_bin_apart()
         help_works()
     print(f"{failures} failure(s)")
     return 1 if failures else 0

@@ -153,9 +153,11 @@ def profile_yaml(tones: list[Tone], name: str) -> str:
     """Duration window: 0.7x to 1.3x the measured length, plus two device
     frames of slack because the firmware measures in 16 ms frames."""
     # Frequencies closer than one device bin are the same channel there.
+    # Chaining on the previous frequency, not the group's first, keeps the
+    # means of two groups at least one bin apart, as the firmware requires.
     groups: list[list[float]] = []
     for f in sorted(t.freq_hz for t in tones):
-        if groups and f - groups[-1][0] < DEVICE_BIN_HZ:
+        if groups and f - groups[-1][-1] < DEVICE_BIN_HZ:
             groups[-1].append(f)
         else:
             groups.append([f])
