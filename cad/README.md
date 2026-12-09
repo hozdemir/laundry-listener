@@ -4,9 +4,11 @@ A two-part printed case for the ESP32-C3 SuperMini and the INMP441
 microphone: a base that holds the board and a lid that holds the microphone.
 The lid snaps on; no screws are needed.
 
-Outside size with the default parameters: 25.8 × 42.4 × 11.2 mm.
+Outside size with the default parameters: 45.7 × 22.5 × 11.2 mm.
 
-Mount it upright on the side of the machine, with the USB-C end facing down,
+The board and the microphone sit in a row along the case: the board at the
+USB-C end, the microphone at the other end. Mount the case upright on the
+side of the machine, with the USB-C end facing down,
 so the cable hangs straight down and the microphone faces into the room.
 
 ## USB-C port
@@ -104,19 +106,19 @@ edit `case.py`.
    wire is enough.
 2. **Mount the base** if you use a screw or magnets. Screw it down with an M3
    countersunk screw from inside before the board goes in, or glue two
-   10 × 3 mm magnets into the pockets from inside with the same pole facing
+   8 × 3 mm magnets into the pockets from inside with the same pole facing
    out. With double-sided tape, stick it on at the end; the back is flat.
 3. **Place the board.** Tilt the board, push the USB-C receptacle into the
-   hole in the end wall, and lay the board flat on its two ledges, with the wired pin row facing the
-   microphone end.
+   hole in the end wall, and lay the board flat on its two ledges. The far
+   end of the board rests against the magnet slab, which stops it sliding.
 4. **Place the microphone.** If you use a foam gasket, lay a ring (about
    12 mm outside, 3 mm inside, 1 mm thick) in the lid pocket, centred on the
    sound port. Press the module in front face down. The ribs in the pocket
    hold it.
-5. **Close the lid.** Fold the wires into the gap between the board and the
-   microphone. Line up the lid's cut-out with the USB-C end and press until
-   the snaps click. The two corner blocks and the pad on the lid press the
-   board onto its ledges.
+5. **Close the lid.** Lay the wires along the wired long edge of the board
+   and into the gap between the board's far end and the microphone. Press
+   the lid on until the snaps click. The corner block and the pad on the lid
+   press the board onto its ledges.
 
 ## Measure before you print
 

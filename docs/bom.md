@@ -19,7 +19,7 @@ They change often, so treat them as a guide.
 
 | Qty | Part | Use |
 |---|---|---|
-| 2 | Neodymium disc magnet, 10 × 3 mm | Stick the device to the side of the machine. |
+| 2 | Neodymium disc magnet, 8 × 3 mm | Stick the device to the side of the machine. |
 | 1 | M3 countersunk screw, 10–12 mm, and a wall plug | Screw the device to a wall. |
 | 1 | Double-sided foam tape | Stick the device to a flat surface. Also cut a small ring from it as a gasket for the microphone. |
 | 1 | Cyanoacrylate glue | Fix the magnets in their pockets. |
