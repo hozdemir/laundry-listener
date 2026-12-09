@@ -1,60 +1,264 @@
-# washing-machine-tune-detection
+<p align="center">
+  <img src="docs/images/banner.svg" alt="Laundry Listener: hears the beep, tells you which machine finished" width="100%">
+</p>
 
-A small ESP32-C3 device that listens for the end-of-cycle beep of a washing
-machine or a dryer, works out which machine finished, and tells you through
-Home Assistant, ntfy or Telegram.
+<p align="center">
+  <img alt="ESPHome" src="https://img.shields.io/badge/ESPHome-2026.6-000000?logo=esphome&logoColor=white">
+  <img alt="ESP32-C3" src="https://img.shields.io/badge/board-ESP32--C3%20SuperMini-E7352C?logo=espressif&logoColor=white">
+  <img alt="Home Assistant" src="https://img.shields.io/badge/Home%20Assistant-ready-41BDF5?logo=homeassistant&logoColor=white">
+  <img alt="Parts cost" src="https://img.shields.io/badge/parts-%E2%89%88%204%20USD-2ea44f">
+  <img alt="Firmware license: MIT" src="https://img.shields.io/badge/firmware-MIT-blue">
+  <img alt="Hardware license: CERN-OHL-P v2" src="https://img.shields.io/badge/hardware-CERN--OHL--P%20v2-blue">
+</p>
 
-![The case, assembled](docs/images/case-iso.svg)
+<p align="center">
+  <b>Your washer and dryer already tell you when they finish. This device listens.</b><br>
+  An ESP32-C3 and a tiny digital microphone in a 27 × 42 × 11 mm printed case.<br>
+  It hears the end-of-cycle beep, works out which machine made it, and sends you a message.
+</p>
 
-- **About 4 USD of parts.** An ESP32-C3 SuperMini, an INMP441 microphone and
-  five wires. No PCB.
-- **Small.** The printed case is 27 × 42 × 11 mm. It mounts with magnets, a
-  screw or tape.
-- **Tells machines apart.** Each machine gets a profile: beep frequency,
-  length, gap and count. Melodies work too.
-- **Learns your machines.** Turn on learn mode, let the machine beep, and copy
-  the logged values. Or analyze a phone recording with
-  `tools/beep_analyze.py`.
-- **Does not miss the end.** If no beep is heard, a fallback reports when the
-  room goes quiet after a long noisy period.
-- **ESPHome.** The firmware is one YAML file and one small external
-  component.
+<p align="center">
+  <a href="#build-one">Build one</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="docs/setup.md">Setup guide</a> ·
+  <a href="docs/design.md">Design notes</a>
+</p>
 
-## Get started
+---
 
-1. Buy the parts in the [bill of materials](docs/bom.md).
-2. Print the case from [`cad/`](cad/README.md).
-3. Solder the boards with [the wiring guide](docs/wiring.md).
-4. Flash, calibrate and connect notifications with
-   [the setup guide](docs/setup.md).
+## Why this exists
+
+Smart plugs that watch power draw need one plug per machine and a guess at
+the thresholds. Vibration sensors fall off. But every machine already
+announces the end of its cycle with a beep. One small microphone between two
+machines can hear both, and tell them apart by pitch and rhythm.
+
+## Features
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🎯 Knows which machine</h3>
+      Each machine gets a profile: beep frequency, length, gap and count.
+      The washer and the dryer can stand side by side, and the other
+      machine's beeps do not break a match in progress.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🎵 Plain beeps and melodies</h3>
+      A plain beep is a profile with <code>beeps: 3</code>. A melody is a
+      list of notes. Both use the same matcher.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <h3>👂 Learns your machines</h3>
+      Turn on <b>Learn mode</b>, let the machine beep, and copy the logged
+      frequency and timing. Or record the beep with a phone and let
+      <code>tools/beep_analyze.py</code> write the profile for you.
+    </td>
+    <td valign="top">
+      <h3>🛟 Does not miss the end</h3>
+      If no beep is heard, a fallback reports when the room goes quiet
+      after a long, noisy run. It stays silent when a beep already
+      reported the same cycle.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <h3>📣 Notifies anywhere</h3>
+      Home Assistant events and entities, <a href="https://ntfy.sh">ntfy</a>
+      push and Telegram messages. ntfy and Telegram work without Home
+      Assistant.
+    </td>
+    <td valign="top">
+      <h3>🪶 Tiny and cheap</h3>
+      About 4 USD of parts, no PCB, five wires. The parametric case mounts
+      with magnets, an M3 screw or tape.
+    </td>
+  </tr>
+</table>
+
+## The case
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/images/case-iso.svg" alt="Closed case with sound port and USB-C opening"><br><sub>Closed. Sound port on top, USB-C at the end.</sub></td>
+    <td align="center" width="50%"><img src="docs/images/case-exploded.svg" alt="Exploded view of base, board and lid"><br><sub>Exploded. The board sits in the base, the microphone in the lid.</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/case-lid-inside.svg" alt="Inside of the lid with the microphone pocket"><br><sub>Inside the lid. The pocket takes round and square modules.</sub></td>
+    <td align="center"><img src="docs/images/case-section-mic.svg" alt="Section through the sound port"><br><sub>Section. Funnel port, foam gasket, microphone, magnets.</sub></td>
+  </tr>
+</table>
+
+The model is a [CadQuery](https://cadquery.readthedocs.io) script: every size
+is a commented number at the top of [`cad/case.py`](cad/case.py). Change a
+number, run the script, and new STEP and STL files appear in `cad/out/`. A
+check script proves that the boards still fit. See
+[the case guide](cad/README.md).
+
+## Build one
+
+### 1. Get the parts
+
+| Part | Approx. price |
+|---|---|
+| ESP32-C3 SuperMini | 2.00 USD |
+| INMP441 I2S microphone module | 1.50 USD |
+| Thin silicone wire, about 30 cm | 0.10 USD |
+| PLA or PETG, about 6 g | 0.15 USD |
+| *Optional:* two 10 × 3 mm magnets, an M3 screw, foam tape | |
+
+Details in the [bill of materials](docs/bom.md).
+
+### 2. Wire it
+
+<img align="right" src="docs/images/wiring.svg" alt="Wiring diagram" width="420">
+
+| INMP441 | SuperMini |
+|---|---|
+| VDD | 3V3 |
+| GND | GND |
+| SCK | GPIO4 |
+| WS | GPIO3 |
+| SD | GPIO1 |
+| L/R | GND (jumper) |
+
+All five wires land on one header row. Soldering tips are in
+[the wiring guide](docs/wiring.md).
+
+<br clear="right">
+
+### 3. Print the case
+
+Slice `cad/out/case_base.stl` and `cad/out/case_lid.stl`. No supports are
+needed: the lid is already flipped. Measure your boards first, because some
+sizes in `cad/case.py` are marked `guess`.
+
+### 4. Flash and teach
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cp firmware/secrets.example.yaml firmware/secrets.yaml   # then fill it in
+.venv/bin/esphome run firmware/laundry-listener.yaml
+```
+
+Open `http://laundry-listener.local`, turn on **Learn mode**, and let each
+machine beep. The log shows lines like this:
+
+```
+[beep_detector] learn: tone 2734 Hz, 412 ms, gap 588 ms
+```
+
+Put the values into the substitutions at the top of
+`firmware/laundry-listener.yaml`:
+
+```yaml
+substitutions:
+  washer_name: Washer
+  washer_frequency: 2734Hz
+  washer_beeps: "3"
+  washer_min_duration: 290ms   # about 0.7 × the logged length
+  washer_max_duration: 570ms   # about 1.3 × the logged length + 30 ms
+```
+
+The [setup guide](docs/setup.md) covers each step, including melody
+profiles and tuning the fallback.
+
+### 5. Get notified
+
+Turn on any mix of channels:
+
+| Channel | How |
+|---|---|
+| **Home Assistant** | Add the device, allow it to perform actions, and use the automation below. |
+| **ntfy** | Set `ntfy_url` in `secrets.yaml` and `ntfy_enabled: "true"`. |
+| **Telegram** | Set `telegram_url` and `telegram_chat_id`, and `telegram_enabled: "true"`. |
+
+```yaml
+# Home Assistant automation: push to your phone
+alias: Laundry finished
+triggers:
+  - trigger: event
+    event_type: esphome.laundry_finished
+actions:
+  - action: notify.mobile_app_your_phone
+    data:
+      title: Laundry
+      message: "{{ trigger.event.data.machine }} finished"
+```
 
 ## How it works
 
-The microphone delivers 16 kHz audio. For each profile frequency, a Goertzel
-filter checks every 16 ms frame for a tone. A state machine per profile
-matches the tones against the expected pattern, and a full match triggers the
-notification. [The design notes](docs/design.md) explain the pipeline, the
-data shapes and the trade-offs.
+```mermaid
+flowchart LR
+    mic["🎙️ INMP441<br/>16 kHz audio"] --> frames["16 ms frames"]
+    frames --> g1["Goertzel<br/>washer frequency"]
+    frames --> g2["Goertzel<br/>dryer frequency"]
+    g1 -- tone events --> m1["Washer<br/>pattern matcher"]
+    g2 -- tone events --> m2["Dryer<br/>pattern matcher"]
+    m1 -- match --> notify(["notify"])
+    m2 -- match --> notify
+    frames --> level["Sound level"] --> fb["Fallback:<br/>loud, then quiet"] --> notify
+    notify --> ha["Home Assistant"]
+    notify --> ntfy["ntfy"]
+    notify --> tg["Telegram"]
+```
+
+1. **Tone tracking.** For each profile frequency, a Goertzel filter measures
+   how much of each 16 ms frame's energy sits at that frequency. A Goertzel
+   filter is a one-bin DFT. It is fixed-point, so it runs well on the
+   ESP32-C3, which has no FPU.
+2. **Pattern matching.** Each profile has a small state machine
+   (`Idle → InProgress → Cooldown`). A tone of the right length moves it
+   forward. A wrong tone or a long gap resets it.
+3. **Notify.** One ESPHome script sends every message, so all channels say
+   the same thing.
+
+The detector core is plain C++ with no ESPHome dependency, so it is tested
+on your computer with synthesized audio. The [design notes](docs/design.md)
+cover the data shapes, the state table and the trade-offs.
+
+### Tested
+
+| Check | Result |
+|---|---|
+| Host tests (`tests/run.sh`) | Beeps found at 0 dB SNR. No false matches in 60 s of noise and drum sound. Interleaved washer and dryer beeps are kept apart. |
+| Firmware build for ESP32-C3 | RAM 13 %, flash 61 % |
+| Case fit checks (`cad/check_case.py`) | Pass on the defaults and on five parameter variants |
+
+> [!NOTE]
+> Everything above was verified on a computer. The device has not yet run
+> on real hardware. Reports from your build are very welcome.
 
 ## Repository layout
 
-| Path | Contents |
-|---|---|
-| `firmware/laundry-listener.yaml` | The device configuration. Start here. |
-| `firmware/components/beep_detector/` | The ESPHome component. `beep_core.*` holds the detector itself, with no ESPHome dependency. |
-| `tools/beep_analyze.py` | Finds beeps in a WAV recording and prints a profile. |
-| `tests/` | Host tests for the detector and the analyzer. Run `tests/run.sh`. |
-| `cad/` | Parametric CadQuery case model, fit checks, and exported STEP and STL files. |
-| `docs/` | Bill of materials, wiring, setup and design notes. |
+```
+firmware/
+  laundry-listener.yaml        device config, start here
+  secrets.example.yaml         copy to secrets.yaml
+  components/beep_detector/    ESPHome component; beep_core.* is the detector
+tools/beep_analyze.py          find beeps in a WAV, print a profile
+tests/                         host tests; run tests/run.sh
+cad/
+  case.py                      parametric case model
+  check_case.py                fit checks
+  out/                         STEP and STL files
+docs/                          BOM, wiring, setup, design notes
+```
 
-## Status
+## Contributing
 
-The detector passes its host tests on synthesized audio, and the firmware
-builds for the ESP32-C3. The case passes its fit checks in CAD. None of it
-has run on real hardware yet. Some board dimensions in `cad/case.py` are
-marked `guess`. Measure your boards before you print.
+Issues and pull requests are welcome, especially:
 
-## Licenses
+- profiles for specific washer and dryer models,
+- measured board dimensions that replace the `guess` values in `cad/case.py`,
+- photos of a finished build.
+
+Before you open a pull request, run `tests/run.sh`. If you changed the case,
+also run `.venv/bin/python cad/check_case.py`.
+
+## License
 
 - Firmware, tools and docs: [MIT](LICENSE)
 - Case design (CAD, STEP, STL): [CERN-OHL-P v2](LICENSE-HARDWARE)
