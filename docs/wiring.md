@@ -28,13 +28,13 @@ of the SuperMini, so the wires stay short and leave the board on one side.
 
 1. Cut five silicone wires to about 6 cm.
 2. Tin the pads on both boards and the ends of the wires.
-3. Solder the wires from the table above. Solder from the back of the
-   SuperMini, so the top side stays flat against the case.
+3. Solder the wires from the table above. Keep the joints low and route the
+   wires away from the board's short edges: the board rests on ledges there.
 4. On the INMP441, solder a short jumper from L/R to GND.
 5. Check each joint for bridges between neighboring pads.
 
-If you change the pins, also change `i2s_lrclk_pin`, `i2s_bclk_pin` and
-`i2s_din_pin` in `firmware/laundry-listener.yaml`.
+If you change the pins, also change `mic_sck_pin`, `mic_ws_pin` and
+`mic_sd_pin` at the top of `firmware/laundry-listener.yaml`.
 
 ## Why these pins
 
