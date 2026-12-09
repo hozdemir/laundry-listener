@@ -160,7 +160,7 @@ def main():
     #    puts the back face against the panel.
     plug, wire = cable(L)
     rot = lambda s: s.rotate(cq.Vector(0, 0, 0), cq.Vector(0, 1, 0), -90)  # noqa: E731
-    panel = cq.Workplane("XY").box(3, 110, 120).translate((1.5, L.in_y / 2, -15)).val()
+    panel = cq.Workplane("XY").box(3, 110, 150).translate((1.5, L.in_y / 2, 5)).val()
     items = [
         (panel, EXTRA_COLORS["panel"], False),
         (rot(shapes["base"]), color("base"), True),

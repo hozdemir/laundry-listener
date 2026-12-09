@@ -12,9 +12,10 @@ Run cad/check_case.py afterwards to prove the parts still fit.
 All sizes are in millimetres. "measured" means taken from a datasheet or
 vendor drawing; "guess" means measure your own board and correct it.
 
-Coordinates: X runs along the SuperMini (USB-C end at X=0), Y across it
-(the wired pin row and the microphone are at +Y), Z up from the back face.
-X=0, Y=0 is the inside corner of the cavity at the USB-C end.
+Coordinates: X runs along the case and the SuperMini, from the USB-C end at
+X=0 to the microphone at +X. Y runs across (the wired pin row is at +Y), Z up
+from the back face. X=0, Y=0 is the inside corner of the cavity at the USB-C
+end. Mounted, the case stands upright with the USB-C end down.
 """
 
 import re
@@ -101,7 +102,7 @@ GASKET_ID = 3.0      # gasket ring inner diameter
 MIC_RIM_T = 1.2      # wall of the pocket that locates the module
 MIC_RIBS = True      # crush ribs that hold the module in its pocket
 MIC_RIB_FIT = 0.05   # gap left by the ribs (printed holes shrink, so this grips)
-WIRE_GAP = 3.0       # space between the wired pin row and the mic pocket
+WIRE_GAP = 3.0       # space between the board's far end and the mic pocket
 WIRE_SPACE = 2.0     # free height under the mic module for the wires
 
 # --- LED ------------------------------------------------------------------------
@@ -114,7 +115,7 @@ SCREW_D = 3.4        # clearance hole
 SCREW_HEAD_D = 6.4   # countersink top diameter (90 degrees)
 SCREW_BOSS_D = 8.0   # floor is thickened here, under the board
 MAGNETS = True       # two round magnet pockets, glue the magnets in from inside
-MAGNET_D = 10.0
+MAGNET_D = 8.0       # two magnets in a row under the microphone
 MAGNET_H = 3.0
 MAGNET_FIT = 0.15    # radial clearance
 MAGNET_SKIN = 0.6    # plastic between magnet and the back face
@@ -170,6 +171,7 @@ class Layout:
     z_top: float         # outside top of the lid
     z_snap: float
     magnet_xs: tuple
+    x_slab: float        # start of the magnet slab, just past the board
     z_plinth: float      # top of the magnet plinth
 
     @property
@@ -210,24 +212,28 @@ def layout(p):
     open_w = p.USB_W + 2 * p.PORT_FIT
     open_h = p.USB_H + 2 * p.PORT_FIT
 
-    pocket = p.MIC_SIZE + 2 * p.FIT
-    rim_y0 = board_y1 + p.WIRE_GAP
-    mic_cy = rim_y0 + p.MIC_RIM_T + pocket / 2
+    # The microphone sits beyond the board's far end, on the case's long axis.
     # The pocket rim hangs from the lid, LID_FIT clear of the base walls.
-    in_y = mic_cy + pocket / 2 + p.MIC_RIM_T + p.LID_FIT
-    in_x = max(board_x1 + p.FIT, pocket + 2 * (p.MIC_RIM_T + p.LID_FIT))
-    if p.MAGNETS:  # the magnets sit side by side under the mic; make room
-        in_x = max(in_x, 2 * (p.MAGNET_D + 2 * p.MAGNET_FIT + p.MAGNET_WALL / 2))
-    mic_cx = in_x / 2
+    pocket = p.MIC_SIZE + 2 * p.FIT
+    rim = p.MIC_RIM_T + p.LID_FIT
+    in_y = max(board_y1 + p.FIT, pocket + 2 * rim)
+    mic_cy = in_y / 2
+    mic_cx = board_x1 + p.WIRE_GAP + p.MIC_RIM_T + pocket / 2
+    in_x = mic_cx + pocket / 2 + rim
 
+    # Magnets: two in a row under the microphone end, past the board, in a
+    # slab that also stops the board sliding away from the USB-C end.
     magnet_xs = ()
     z_plinth = p.FLOOR
+    x_slab = board_x1 + p.FIT
     if p.MAGNETS:
-        pitch = p.MAGNET_D + 2 * p.MAGNET_FIT + p.MAGNET_WALL
-        magnet_xs = (in_x / 2 - pitch / 2, in_x / 2 + pitch / 2)
         r = p.MAGNET_D / 2 + p.MAGNET_FIT
-        if magnet_xs[0] - r < 0 or mic_cy + r > in_y:
-            raise ValueError("magnets do not fit under the microphone; make them smaller")
+        if 2 * r + p.MAGNET_WALL > in_y:
+            raise ValueError("magnets are wider than the case; make them smaller")
+        pitch = 2 * r + p.MAGNET_WALL
+        in_x = max(in_x, x_slab + 2 * pitch)  # make room for both
+        mid = (x_slab + in_x) / 2
+        magnet_xs = (mid - pitch / 2, mid + pitch / 2)
         z_plinth = max(p.FLOOR, p.MAGNET_SKIN + p.MAGNET_H + 0.2)
 
     parts_top = z_board_top + max(p.USB_H, p.ESP_PARTS_H)
@@ -266,6 +272,7 @@ def layout(p):
         z_top=z_lid + p.LID_T,
         z_snap=z_lid - p.RABBET_H / 2,
         magnet_xs=magnet_xs,
+        x_slab=x_slab,
         z_plinth=z_plinth,
     )
 
@@ -366,17 +373,16 @@ def build_base(L):
 
     # Ledges under both short edges of the board.
     base = base.union(box(L.x_pocket - 0.01, 0, p.FLOOR - 0.01, L.board_x0 + p.ESP_LEDGE, L.board_y1, L.z_board))
-    base = base.union(box(L.board_x1 - p.ESP_LEDGE, 0, p.FLOOR - 0.01, L.in_x, L.board_y1, L.z_board))
-    # Two stops on the wired side keep the board from sliding toward the mic.
-    # Each grows out of an end wall, so none is a free-standing pin.
-    for x0, x1 in ((-0.01, L.board_x0 + 2.0), (L.board_x1 - 2.0, L.in_x + 0.01)):
-        base = base.union(box(x0, L.board_y1 + p.FIT, p.FLOOR - 0.01,
-                              x1, L.board_y1 + p.FIT + 1.6, L.z_board_top + 1.0))
+    base = base.union(box(L.board_x1 - p.ESP_LEDGE, -0.01, p.FLOOR - 0.01, L.x_slab, L.in_y + 0.01, L.z_board))
+    # Two stops past the board's far end keep it from sliding toward the mic.
+    # Each grows out of a side wall, so none is a free-standing pin, and the
+    # wires to the microphone pass between them.
+    for y0, y1 in ((-0.01, 2.0), (L.in_y - 2.0, L.in_y + 0.01)):
+        base = base.union(box(L.x_slab, y0, p.FLOOR - 0.01, L.x_slab + 1.6, y1, L.z_board_top + 1.0))
 
     if p.MAGNETS:
-        # One slab under the mic end of the case holds both magnet pockets.
-        r_boss = p.MAGNET_D / 2 + p.MAGNET_FIT + p.MAGNET_WALL
-        base = base.union(box(0, L.mic_cy - r_boss, p.FLOOR - 0.01, L.in_x, L.in_y, L.z_plinth))
+        # One slab across the mic end of the case holds both magnet pockets.
+        base = base.union(box(L.x_slab, -0.01, p.FLOOR - 0.01, L.in_x + 0.01, L.in_y + 0.01, L.z_plinth))
         for x in L.magnet_xs:
             base = base.cut(cyl(x, L.mic_cy, p.MAGNET_SKIN, p.MAGNET_D + 2 * p.MAGNET_FIT, L.z_plinth))
 
@@ -442,20 +448,17 @@ def build_lid(L):
                                 2 * rib_r, p.MIC_T).intersect(
                 cbox(L.mic_cx, L.mic_cy, 0, L.pocket + 0.01, L.pocket + 0.01, L.z_top)))
 
-    # Hold-down blocks: two over the far corners of the PCB, in the pad strips,
-    # and one pad over the USB-C shell. Each corner block keeps LID_FIT from the
-    # base wall below the rabbet and joins the tongue above it, so it is braced
-    # on two sides instead of standing free.
+    # Hold-down: a block over the board's far corner on the side without wires
+    # (the wires run along the other long edge to the mic), and a pad over the
+    # USB-C shell. The block keeps LID_FIT from the side wall below the rabbet
+    # and joins the tongue above it, so it is braced instead of standing free.
     if p.HOLD_DOWN:
         z0 = L.z_board_top + p.HOLD_FIT
         z_join = L.z_lid - p.RABBET_H + f
-        x0 = L.board_x1 - p.HOLD_BLOCK
-        for y0, y1, wall_y in ((f, L.board_y0 + p.HOLD_BLOCK, -0.01),
-                               (L.board_y1 - p.HOLD_BLOCK, L.board_y1, None)):
-            # Rounded to stay LID_FIT clear of a rounded cavity corner.
-            lid = lid.union(box(x0, y0, z0, L.in_x - f, y1, L.z_lid + 0.01, max(L.cavity_r - f, 0.0)))
-            lid = lid.union(box(x0, y0 if wall_y is None else wall_y, z_join,
-                                L.in_x + 0.01, y1, L.z_lid + 0.01))
+        x0, x1 = L.board_x1 - p.HOLD_BLOCK, L.board_x1
+        y1 = L.board_y0 + p.HOLD_BLOCK
+        lid = lid.union(box(x0, f, z0, x1, y1, L.z_lid + 0.01))
+        lid = lid.union(box(x0, -0.01, z_join, x1, y1, L.z_lid + 0.01))
         lid = lid.union(cbox(L.usb_front_x + 3.5, L.usb_cy, L.z_board_top + p.USB_H + p.HOLD_FIT,
                              3.0, 5.0, L.z_lid + 0.01))
 
