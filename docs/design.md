@@ -123,21 +123,44 @@ progress, as long as the two machines beep at different frequencies.
 ## Learn mode
 
 You do not know your machine's beep frequency up front. Learn mode finds it.
-While learn mode is on, the detector estimates the frequency of every loud,
-stable tone from its zero-crossing rate and logs one line per tone:
+While learn mode is on, the detector finds every loud, stable tone in the
+spectrum and logs one line per tone:
 
 ```
-[beep_detector] learn: tone 2734 Hz, 412 ms, gap 588 ms
+[beep_detector] learn: tone 2734 Hz, 412 ms, gap 588 ms, -21 dB
 ```
 
-Zero-crossing counting is cheap and accurate for a clean beep. A frame counts
-as tonal when the spacing between its upward zero crossings is regular. Broadband
-noise, such as the drum, crosses zero at irregular intervals, so learn mode skips
-it. The crossing rate alone would not be enough: white noise keeps a fairly
-steady rate from frame to frame. A frame whose frequency moves by more than 3%
-starts a new tone, so a melody without pauses still logs one line per note. The
-duration and gap come from the first and last crossing, so they are accurate to
-a period, not to a frame.
+Learn mode runs a bank of Goertzel filters, one per 62.5 Hz bin from 62.5 Hz to
+7750 Hz, on the same windowed frames as detection. That is the frame's
+spectrum. It costs about 15% of the ESP32-C3 while learn mode is on, and
+nothing when it is off.
+
+- **A new tone** starts at a clear peak: the peak bin and its two neighbours
+  hold at least 35% of the power from 200 Hz up, and at least 60 times the
+  mean bin power 3 to 6 bins away on each side (about 13 dB). Noise has no such
+  peak. The drum's low rumble fails on its louder, lower side.
+- **The frequency** is refined between bins by a parabola through the log
+  power of the peak and its neighbours, then averaged over the tone, weighted
+  by power. It is accurate to a few hertz.
+- **A tone goes on** by detection's own test: its bins hold the `tonality`
+  share of the frame's power, with the same `release_frames`. So a learned
+  length is what detection will measure. A frame where only an overtone (2x or
+  3x) wins keeps the tone on. Real chime notes warble, and their overtones or a
+  side tone often win single frames.
+- **A new note** starts when another clear peak, more than 3% away and not an
+  overtone, takes over while the current tone's share is gone. A melody
+  without pauses still logs one line per note.
+- **A tone counts** only if it was a clear peak in at least two frames. Its
+  first and last frame are trimmed by how much of the frame the tone fills,
+  judged from their power against the tone's loudest frame.
+
+The level is the tone's loudest frame against a full-scale sine. When you save
+a profile, tones more than 20 dB below the loudest one are dropped, so faint
+room sounds between and after the signal do not end up in it.
+
+The first version counted zero crossings. That was cheap and exact for a clean
+beep, but a real chime note with overtones and a second component crossed zero
+irregularly and was skipped or split.
 
 ### Saving a learned profile
 

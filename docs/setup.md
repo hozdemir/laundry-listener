@@ -62,7 +62,7 @@ in the YAML from a phone recording.
    can. The log shows one line per tone:
 
    ```
-   [beep_detector] learn: tone 2734 Hz, 412 ms, gap 588 ms
+   [beep_detector] learn: tone 2734 Hz, 412 ms, gap 588 ms, -21 dB
    ```
 
 5. Check **Learned signal**. It shows the last signal as the profile it would
