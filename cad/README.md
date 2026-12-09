@@ -4,7 +4,22 @@ A two-part printed case for the ESP32-C3 SuperMini and the INMP441
 microphone: a base that holds the board and a lid that holds the microphone.
 The lid snaps on; no screws are needed.
 
-Outside size with the default parameters: 26.8 × 41.6 × 11.2 mm.
+Outside size with the default parameters: 27.6 × 42.4 × 11.2 mm.
+
+## Lid joint
+
+The lid and the base meet in a rabbet, a step cut into the top of the wall.
+The inner half of the base wall is lower by `RABBET_H` (2.5 mm), and a tongue
+on the lid fills the step. The outside stays flush, the seam is hidden, and
+the step holds the lid in place sideways. Two snap bumps on the tongue click
+into grooves in the step.
+
+![Section: the lid tongue sits in the step of the base wall](../docs/images/case-section-mic.svg)
+
+`WALL` is 2.0 mm so that both halves are at least two nozzle lines wide: the
+base keeps `WALL - RABBET_W` (1.0 mm) and the tongue is `RABBET_W - LID_FIT`
+(0.8 mm). The script refuses values that make either half thinner than
+0.8 mm.
 
 ![Case, closed](../docs/images/case-iso.svg)
 ![Case, exploded](../docs/images/case-exploded.svg)
@@ -36,7 +51,8 @@ Outside size with the default parameters: 26.8 × 41.6 × 11.2 mm.
 
 `case.py` rewrites everything in `cad/out/` and the `docs/images/case-*.svg`
 previews. `check_case.py` loads the exported files and checks that no board
-touches the case, that the lid lip has the configured clearance, that a USB-C
+touches the case, that the lid tongue has the configured clearance, that the
+lid and base are flush, that no lid feature is too thin to print, that a USB-C
 plug reaches the receptacle, and that the sound port and LED hole are open.
 It then repeats the checks with a few changed parameters.
 
@@ -55,7 +71,7 @@ edit `case.py`.
 ## Print
 
 - FDM, 0.4 mm nozzle, PLA or PETG, 0.2 mm layers.
-- 4 perimeters (the walls are 1.6 mm), 20 % infill.
+- 5 perimeters (the walls are 2.0 mm), 20 % infill.
 - No supports. The base prints floor down. The lid STL is already flipped,
   outside face down.
 - If the lid is too tight, raise `LID_FIT` by 0.05 mm. If it falls off, lower
@@ -82,7 +98,8 @@ edit `case.py`.
    hold it.
 5. **Close the lid.** Fold the wires into the gap between the board and the
    microphone. Line up the lid's cut-out with the USB-C opening and press until
-   the snaps click. The lid posts press the board onto its ledges.
+   the snaps click. The two corner blocks and the pad on the lid press the
+   board onto its ledges.
 
 ## Measure before you print
 

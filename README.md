@@ -13,7 +13,7 @@
 
 <p align="center">
   <b>Your washer and dryer already tell you when they finish. This device listens.</b><br>
-  An ESP32-C3 and a tiny digital microphone in a 27 × 42 × 11 mm printed case.<br>
+  An ESP32-C3 and a tiny digital microphone in a 28 × 43 × 11 mm printed case.<br>
   It hears the end-of-cycle beep, works out which machine made it, and sends you a message.
 </p>
 
@@ -72,8 +72,9 @@ machines can hear both, and tell them apart by pitch and rhythm.
     </td>
     <td valign="top">
       <h3>🪶 Tiny and cheap</h3>
-      About 4 USD of parts, no PCB, five wires. The parametric case mounts
-      with magnets, an M3 screw or tape.
+      About 4 USD of parts, no PCB, five wires. The parametric case closes
+      with a stepped, snap-fit lid and mounts with magnets, an M3 screw or
+      tape.
     </td>
   </tr>
 </table>
