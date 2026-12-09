@@ -58,18 +58,22 @@ in the YAML from a phone recording.
    Home Assistant.
 3. Turn on the **Learn mode** switch. The blue LED on the board blinks slowly
    while learn mode is on.
-4. Make the washer beep. Most machines beep when you press a button, but the
-   end-of-cycle signal is often different, so wait for a real cycle end if you
-   can. The log shows one line per tone:
+4. Make the washer play its signal twice, for example by playing a phone
+   recording of it twice. Most machines beep when you press a button, but the
+   end-of-cycle signal is often different, so use a real cycle end if you can.
+   The log shows one line per tone:
 
    ```
    [beep_detector] learn: tone 2734 Hz, 412 ms, gap 588 ms, -21 dB
    ```
 
-5. Check **Learned signal**. It shows the last signal as the profile it would
-   become, for example `3 x 2734 Hz, 250-570 ms` or
-   `3 notes: 2093 2637 3136 Hz`. If it shows too many or too few beeps, wait
-   for the next signal: only the beeps after the last long pause count.
+5. Check **Learned signal**. After one play it shows
+   `heard once: ...; play it again`. A profile is only made when the last play
+   matches an earlier one, so one bad hearing cannot become the profile. Then
+   it shows the profile, for example `3 x 2734 Hz, 250-570 ms` or
+   `3 notes: 2093 2637 3136 Hz`. If it shows `plays differ: ...`, play the
+   signal again. If it shows too many or too few beeps, check the log: a play
+   is the run of beeps after a long pause.
 6. Press **Save learned as Washer**. **Washer profile** now ends in
    `(learned)` and the device uses it at once.
 7. Repeat for the dryer, then turn **Learn mode** off.

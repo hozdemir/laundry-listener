@@ -52,7 +52,7 @@ machines can hear both, and tell them apart by pitch and rhythm.
   <tr>
     <td valign="top">
       <h3>👂 Learns your machines</h3>
-      Turn on <b>Learn mode</b>, let the machine beep, and press
+      Turn on <b>Learn mode</b>, let the machine beep twice, and press
       <b>Save</b>. The profile is kept on the device, no reflash needed. Or
       record the beep with a phone and let <code>tools/beep_analyze.py</code>
       write the profile for you.
@@ -150,8 +150,8 @@ cp firmware/secrets.example.yaml firmware/secrets.yaml   # then fill it in
 Open `http://laundry-listener.local` and teach it each machine:
 
 1. Turn on **Learn mode**.
-2. Let the washer beep. **Learned signal** shows what it heard, for example
-   `3 x 2734 Hz, 250-570 ms`.
+2. Let the washer play its signal twice. **Learned signal** shows the profile
+   once two plays agree, for example `3 x 2734 Hz, 250-570 ms`.
 3. Press **Save learned as Washer**. **Washer profile** now ends in
    `(learned)`.
 4. Repeat for the dryer, then turn **Learn mode** off.

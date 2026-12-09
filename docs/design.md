@@ -170,11 +170,18 @@ irregularly and was skipped or split.
 ### Saving a learned profile
 
 The component keeps the tones of the current learn session. **Save learned as
-...** turns the last signal into a profile, using the same rules as
-`tools/beep_analyze.py`:
+...** turns the last play of the signal into a profile, using the same rules
+as `tools/beep_analyze.py`:
 
-- The last signal is the run of tones after the last pause longer than the
-  profile's `max_gap`, so a button beep a few seconds earlier is left out.
+- Pauses longer than the profile's `max_gap` split the tones into plays. The
+  last play must agree with an earlier one: the same number of notes, each
+  less than one bin from the other's frequency and at most 2x (plus 32 ms)
+  its length. A key beep between the two plays does not matter, because any
+  earlier play can confirm the last one. The profile uses the mean frequency
+  and a duration window that fits both plays. Without this, one bad hearing,
+  such as a 26 ms overtone or a dropout that split a note, became the
+  profile. Two plays through the same bad speaker still agree, so learn from
+  the real machine when you can.
 - Tones less than one bin apart get their mean frequency. If all tones share
   one frequency, every note gets one duration window that fits them all, like
   the `beeps` shorthand. A melody keeps one window per note.
