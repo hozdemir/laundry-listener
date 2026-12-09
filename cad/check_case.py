@@ -106,17 +106,23 @@ def run(label, L, parts, base, lid):
                           f"{MIN_WIDTH} mm or smaller than {MIN_AREA} mm^2"
                           + (f" (too small: {[round(s.Volume() / 0.05, 2) for s in thin]} mm^2)" if thin else ""))
 
-    # A plug overmold (PLUG_W x PLUG_H) centred on the receptacle proxy can slide
-    # from outside right up to the receptacle face.
+    # USB-C: a plug's metal shell (8.4 x 2.6 mm) slides in from outside up to
+    # the receptacle face without touching the case, and the face sits close
+    # enough to the outer face for the overmold to let the plug seat fully.
     esp = proxies["esp32"]
     rec = esp.intersect(cq.Solid.makeBox(50, 50, p.USB_H, cq.Vector(-10, -10, L.z_board_top))).BoundingBox()
     rcy, rcz = (rec.ymin + rec.ymax) / 2, (rec.zmin + rec.zmax) / 2
-    plug = cq.Solid.makeBox(30, p.PLUG_W, p.PLUG_H,
-                            cq.Vector(rec.xmin - 30 - EPS_LEN, rcy - p.PLUG_W / 2, rcz - p.PLUG_H / 2))
-    v = overlap(plug, base) + overlap(plug, lid)
-    c.check(v < EPS_VOL, f"USB-C plug {p.PLUG_W} x {p.PLUG_H} reaches the receptacle (overlap {v:.5f} mm^3)")
-    c.check(abs(rec.xmin - L.usb_front_x) < EPS_LEN,
-            f"receptacle face {rec.xmin + p.WALL:.2f} mm inside the outer end face")
+    shell = cq.Solid.makeBox(30, 8.4, 2.6, cq.Vector(rec.xmin - 30 - EPS_LEN, rcy - 4.2, rcz - 1.3))
+    v = overlap(shell, base) + overlap(shell, lid)
+    c.check(v < EPS_VOL, f"USB-C plug shell reaches the receptacle (overlap {v:.5f} mm^3)")
+    recess = rec.xmin - base.BoundingBox().xmin
+    c.check(abs(rec.xmin - L.usb_front_x) < EPS_LEN and 0 <= recess <= p.USB_MAX_RECESS,
+            f"receptacle face {recess:.2f} mm behind the outer end face (max {p.USB_MAX_RECESS})")
+    hole = base.intersect(cq.Solid.makeBox(p.WALL + 2, 40, 40, cq.Vector(-p.WALL - 1, rcy - 20, rcz - 20)))
+    big = cq.Solid.makeBox(30, p.USB_W + 2 * p.PORT_FIT + 1.0, p.USB_H + 2 * p.PORT_FIT + 1.0,
+                           cq.Vector(rec.xmin - 30 - EPS_LEN, rcy - (p.USB_W + 2 * p.PORT_FIT + 1.0) / 2,
+                                     rcz - (p.USB_H + 2 * p.PORT_FIT + 1.0) / 2))
+    c.check(overlap(big, base) > EPS_VOL, "USB-C hole is no bigger than the receptacle plus PORT_FIT")
 
     # A rod 90 % of the port diameter on the mic centre passes from the module
     # face out through the lid: the port is open and centred within 5 % of D.

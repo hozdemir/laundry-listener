@@ -85,9 +85,13 @@ HOLD_DOWN = True     # lid blocks that press the board onto its ledges
 HOLD_BLOCK = 2.0     # side of each corner hold-down block (>= 5 lines of 0.4 mm)
 
 # --- USB-C cable --------------------------------------------------------------
-PLUG_W = 12.5        # cable plug overmold width. typical, measure your cable
-PLUG_H = 7.0         # cable plug overmold height. typical, measure your cable
-PLUG_FIT = 0.3       # clearance around the overmold
+# The end wall has a hole only the size of the receptacle. The cable's plastic
+# overmold stays outside, so the receptacle must sit close to the outer face:
+# the end wall is thinned to USB_WALL from inside where the board meets it.
+PORT_FIT = 0.3       # clearance around the receptacle in the hole
+USB_WALL = 0.8       # end wall left in front of the board (two 0.4 mm lines)
+USB_MAX_RECESS = 1.0 # how far the receptacle face may sit behind the outer
+#                      face and still let a plug seat fully
 
 # --- Microphone pocket (in the lid) -------------------------------------------
 PORT_D = 1.8         # sound port diameter
@@ -149,6 +153,7 @@ class Layout:
     board_y1: float
     z_board: float       # PCB bottom
     z_board_top: float
+    x_pocket: float      # inside face of the thinned end wall
     usb_front_x: float   # receptacle front face
     usb_cy: float
     usb_cz: float
@@ -186,8 +191,14 @@ def layout(p):
     if p.HOLD_BLOCK < 1.6 or p.HOLD_BLOCK + 0.2 > p.ESP_PARTS_MARGIN + p.FIT:
         raise ValueError("HOLD_BLOCK must be at least 1.6 mm and fit in the pad strip")
 
-    usb_front_x = p.FIT
-    board_x0 = usb_front_x + p.USB_OVERHANG
+    # The board's USB-C end sits in a pocket that thins the end wall to USB_WALL.
+    x_pocket = -(p.WALL - p.USB_WALL)
+    board_x0 = x_pocket + p.FIT
+    usb_front_x = board_x0 - p.USB_OVERHANG
+    recess = usb_front_x + p.WALL
+    if not 0 <= recess <= p.USB_MAX_RECESS:
+        raise ValueError(f"USB-C receptacle face sits {recess:.2f} mm behind the outer face; "
+                         f"adjust USB_WALL so it is 0..{p.USB_MAX_RECESS} mm")
     board_x1 = board_x0 + p.ESP_L
     board_y0 = p.FIT
     board_y1 = board_y0 + p.ESP_W
@@ -196,8 +207,8 @@ def layout(p):
 
     usb_cy = (board_y0 + board_y1) / 2 + p.USB_Y_OFFSET
     usb_cz = z_board_top + p.USB_H / 2
-    open_w = p.PLUG_W + 2 * p.PLUG_FIT
-    open_h = p.PLUG_H + 2 * p.PLUG_FIT
+    open_w = p.USB_W + 2 * p.PORT_FIT
+    open_h = p.USB_H + 2 * p.PORT_FIT
 
     pocket = p.MIC_SIZE + 2 * p.FIT
     rim_y0 = board_y1 + p.WIRE_GAP
@@ -205,6 +216,8 @@ def layout(p):
     # The pocket rim hangs from the lid, LID_FIT clear of the base walls.
     in_y = mic_cy + pocket / 2 + p.MIC_RIM_T + p.LID_FIT
     in_x = max(board_x1 + p.FIT, pocket + 2 * (p.MIC_RIM_T + p.LID_FIT))
+    if p.MAGNETS:  # the magnets sit side by side under the mic; make room
+        in_x = max(in_x, 2 * (p.MAGNET_D + 2 * p.MAGNET_FIT + p.MAGNET_WALL / 2))
     mic_cx = in_x / 2
 
     magnet_xs = ()
@@ -220,7 +233,6 @@ def layout(p):
     parts_top = z_board_top + max(p.USB_H, p.ESP_PARTS_H)
     z_lid = max(
         parts_top + p.TOP_GAP,                              # clear of the USB-C shell
-        usb_cz + open_h / 2,                                # plug opening fits under the lid
         z_plinth + p.WIRE_SPACE + p.MIC_BACK_H + p.MIC_T + p.GASKET_T,
     )
     z_mic_front = z_lid - p.GASKET_T
@@ -237,6 +249,7 @@ def layout(p):
         board_y1=board_y1,
         z_board=z_board,
         z_board_top=z_board_top,
+        x_pocket=x_pocket,
         usb_front_x=usb_front_x,
         usb_cy=usb_cy,
         usb_cz=usb_cz,
@@ -293,8 +306,9 @@ def cone(cx, cy, z_wide, d_wide, d_narrow, depth):
 def esp32_proxy(L):
     p = L.p
     pcb = box(L.board_x0, L.board_y0, L.z_board, L.board_x1, L.board_y1, L.z_board_top)
-    usb = box(L.usb_front_x, L.usb_cy - p.USB_W / 2, L.z_board_top,
-              L.usb_front_x + p.USB_L, L.usb_cy + p.USB_W / 2, L.z_board_top + p.USB_H)
+    # USB-C receptacles are obround: straight sides, round ends.
+    usb = (cq.Workplane("YZ").center(L.usb_cy, L.usb_cz).slot2D(p.USB_W, p.USB_H)
+           .extrude(p.USB_L).translate((L.usb_front_x, 0, 0)))
     parts = box(L.board_x0, L.board_y0 + p.ESP_PARTS_MARGIN, L.z_board_top,
                 L.board_x1, L.board_y1 - p.ESP_PARTS_MARGIN, L.z_board_top + p.ESP_PARTS_H)
     return pcb.union(usb).union(parts)
@@ -328,13 +342,18 @@ def magnet_proxies(L):
 # --- Printed parts ------------------------------------------------------------
 
 
-def usb_opening(L):
-    """The plug path through the end wall, up to the receptacle face."""
+def usb_port(L):
+    """Receptacle-shaped hole through the end wall, plus the pocket inside
+    that thins the wall to USB_WALL where the board's end meets it."""
     p = L.p
-    # Under 1 mm of wall above the opening would be a fragile sliver: open it
-    # to the top instead and let the lid plate close it.
-    z1 = L.open_z1 if L.z_lid - L.open_z1 >= 1.0 else L.z_lid + 1
-    return box(-p.WALL - 1, L.open_y0, L.open_z0, L.usb_front_x, L.open_y1, z1)
+    w, h = L.open_y1 - L.open_y0, L.open_z1 - L.open_z0
+    length = L.x_pocket - (-p.WALL - 1) + 0.01
+    hole = (cq.Workplane("YZ").center(L.usb_cy, L.usb_cz).slot2D(w, h)
+            .extrude(length).translate((-p.WALL - 1, 0, 0)))
+    # The pocket also clears the rounded inside corner the board end now passes.
+    pocket = box(L.x_pocket, 0, L.z_board, L.cavity_r + 0.01, L.board_y1 + p.FIT,
+                 L.z_board_top + p.USB_H + p.PORT_FIT)
+    return hole.union(pocket)
 
 
 def build_base(L):
@@ -346,7 +365,7 @@ def build_base(L):
     base = base.cut(box(0, 0, p.FLOOR, L.in_x, L.in_y, L.z_lid + 1, L.cavity_r))
 
     # Ledges under both short edges of the board.
-    base = base.union(box(0, 0, p.FLOOR - 0.01, L.board_x0 + p.ESP_LEDGE, L.board_y1, L.z_board))
+    base = base.union(box(L.x_pocket - 0.01, 0, p.FLOOR - 0.01, L.board_x0 + p.ESP_LEDGE, L.board_y1, L.z_board))
     base = base.union(box(L.board_x1 - p.ESP_LEDGE, 0, p.FLOOR - 0.01, L.in_x, L.board_y1, L.z_board))
     # Two stops on the wired side keep the board from sliding toward the mic.
     # Each grows out of an end wall, so none is a free-standing pin.
@@ -375,7 +394,7 @@ def build_base(L):
     base = base.cut(box(-rw, -rw, L.z_lid - p.RABBET_H, L.in_x + rw, L.in_y + rw, L.z_lid + 1,
                         L.cavity_r + rw))
 
-    base = base.cut(usb_opening(L))
+    base = base.cut(usb_port(L))
 
     if p.SNAP:
         for y_face, sign in ((-rw, -1), (L.in_y + rw, 1)):
@@ -450,8 +469,10 @@ def build_lid(L):
         lx, ly = L.led_xy
         lid = lid.cut(cyl(lx, ly, L.z_board_top, p.LED_HOLE_D, L.z_top))
 
-    # Clear the tongue where the USB-C opening passes through the end wall.
-    lid = lid.cut(box(-p.WALL - 1, L.open_y0, L.z_lid - p.RABBET_H - 1, 0.01, L.open_y1, L.z_lid))
+    # Clear the tongue on the end wall above the board, which reaches into the
+    # wall pocket: in a low case the tongue would land on the board's parts.
+    lid = lid.cut(box(-p.WALL - 1, min(0.0, L.open_y0), L.z_lid - p.RABBET_H - 1, 0.01,
+                      max(L.board_y1 + p.FIT, L.open_y1), L.z_lid))
     return lid
 
 
