@@ -26,10 +26,12 @@ of the SuperMini, so the wires stay short and leave the board on one side.
 
 ## Solder the wires
 
-1. Cut five silicone wires to about 6 cm.
+1. Cut five silicone wires to about 4–6 cm.
 2. Tin the pads on both boards and the ends of the wires.
-3. Solder the wires from the table above. Keep the joints low and route the
-   wires away from the board's short edges: the board rests on ledges there.
+3. Solder the wires from the table above. On the SuperMini, solder from the
+   top and trim the leads flush on the underside, so the board sits flat on
+   the ledges in the case. On the INMP441, solder from the back and keep the
+   front flat.
 4. On the INMP441, solder a short jumper from L/R to GND.
 5. Check each joint for bridges between neighboring pads.
 

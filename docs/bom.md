@@ -9,7 +9,7 @@ They change often, so treat them as a guide.
 |---|---|---|---|
 | 1 | ESP32-C3 SuperMini | 22.5 × 18 mm, USB-C. Buy the plain version, not the "Plus" with an external antenna socket, unless you want an external antenna. | 2.00 |
 | 1 | INMP441 I2S MEMS microphone module | Round or square breakout, about 14 mm. | 1.50 |
-| 6 | Wire, 28–30 AWG silicone, about 6 cm each | Silicone insulation bends easily inside a small case. | 0.10 |
+| 6 | Wire, 28–30 AWG silicone: five pieces of 4–6 cm and one short jumper | Silicone insulation bends easily inside a small case. | 0.10 |
 | 1 | USB-C cable and 5 V USB power adapter | Any phone charger works. The device draws under 100 mA. | (reuse) |
 | ~6 g | PLA or PETG filament | For the base and the lid. | 0.15 |
 

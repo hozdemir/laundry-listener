@@ -40,7 +40,7 @@ touches the case, that the lid lip has the configured clearance, that a USB-C
 plug reaches the receptacle, and that the sound port and LED hole are open.
 It then repeats the checks with a few changed parameters.
 
-To set up the Python environment: `python3 -m venv .venv && .venv/bin/pip install cadquery`.
+To set up the Python environment, see [the setup guide](../docs/setup.md#set-up-the-tools).
 
 ## Open in CAD
 
@@ -63,11 +63,12 @@ edit `case.py`.
 
 ## Assemble
 
-1. **Solder.** Solder the six wires directly to the pin row 5V, GND, 3V3,
-   GPIO4 to GPIO0 of the SuperMini, from the top. Trim the leads flush on the
-   underside. On the INMP441, solder from the back (the side with the
-   microphone chip) and keep the front flat. About 40 mm of thin silicone wire
-   is enough.
+1. **Solder.** Wire the boards as in [the wiring guide](../docs/wiring.md):
+   five wires to the SuperMini pin row and a jumper from L/R to GND on the
+   INMP441. On the SuperMini, solder from the top and trim the leads flush on
+   the underside. On the INMP441, solder from the back (the side with the
+   microphone chip) and keep the front flat. About 40 mm of thin silicone
+   wire is enough.
 2. **Mount the base** if you use a screw or magnets. Screw it down with an M3
    countersunk screw from inside before the board goes in, or glue two
    10 × 3 mm magnets into the pockets from inside with the same pole facing
