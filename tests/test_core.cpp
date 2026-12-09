@@ -1,0 +1,250 @@
+// Host tests for beep_core. Every test drives the public Detector API with
+// synthesized 16 kHz audio and checks which profiles fired.
+
+#include "beep_core.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <random>
+#include <string>
+#include <vector>
+
+namespace {
+
+constexpr double FS = 16000.0;
+constexpr double PI = 3.14159265358979323846;
+constexpr uint32_t FRAME_MS = 16;  // 256 samples at 16 kHz
+
+int g_failures = 0;
+const char *g_test = "";
+
+#define CHECK(cond)                                                             \
+  do {                                                                          \
+    if (!(cond)) {                                                              \
+      std::printf("  FAIL %s: %s (line %d)\n", g_test, #cond, __LINE__);        \
+      g_failures++;                                                             \
+    }                                                                           \
+  } while (0)
+
+// Audio built segment by segment in float, full scale = 1.0.
+struct Audio {
+  std::vector<float> x;
+
+  Audio &tone(double hz, uint32_t ms, double amp = 0.1) {
+    const size_t n = static_cast<size_t>(ms * FS / 1000.0);
+    for (size_t i = 0; i < n; i++)
+      x.push_back(static_cast<float>(amp * std::sin(2.0 * PI * hz * i / FS)));
+    return *this;
+  }
+  Audio &silence(uint32_t ms) {
+    x.resize(x.size() + static_cast<size_t>(ms * FS / 1000.0), 0.0f);
+    return *this;
+  }
+  Audio &beeps(double hz, int count, uint32_t on_ms, uint32_t off_ms) {
+    for (int i = 0; i < count; i++)
+      tone(hz, on_ms).silence(off_ms);
+    return *this;
+  }
+  Audio &add_white_noise(double rms, uint32_t seed) {
+    std::mt19937 rng(seed);
+    std::normal_distribution<float> n(0.0f, static_cast<float>(rms));
+    for (float &v : x)
+      v += n(rng);
+    return *this;
+  }
+  std::vector<int16_t> pcm() const {
+    std::vector<int16_t> out(x.size());
+    for (size_t i = 0; i < x.size(); i++) {
+      const double v = std::max(-1.0, std::min(1.0, static_cast<double>(x[i])));
+      out[i] = static_cast<int16_t>(std::lround(v * 32767.0));
+    }
+    return out;
+  }
+};
+
+beep::Profile beeps_profile(const char *name, float hz, int count, uint32_t min_ms, uint32_t max_ms,
+                            uint32_t cooldown_ms = 600000) {
+  beep::Profile p{name, {}, 1500, cooldown_ms};
+  for (int i = 0; i < count; i++)
+    p.notes.push_back({hz, min_ms, max_ms});
+  return p;
+}
+
+struct Result {
+  std::vector<size_t> fired;
+  std::vector<beep::LearnedTone> learned;
+};
+
+Result run(std::vector<beep::Profile> profiles, const Audio &audio, bool learn = false) {
+  beep::Detector det(beep::DetectorConfig{}, std::move(profiles));
+  Result r;
+  det.on_detected([&](size_t i) { r.fired.push_back(i); });
+  det.on_learn([&](const beep::LearnedTone &t) { r.learned.push_back(t); });
+  det.set_learn_mode(learn);
+  const std::vector<int16_t> pcm = audio.pcm();
+  // Odd chunk size so frames straddle feed() calls.
+  for (size_t i = 0; i < pcm.size(); i += 333)
+    det.feed(pcm.data() + i, std::min<size_t>(333, pcm.size() - i));
+  return r;
+}
+
+using Fired = std::vector<size_t>;
+
+void three_beeps_detected_once() {
+  Audio a;
+  a.silence(500).beeps(2700, 3, 300, 300).silence(2000);
+  CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, a).fired == Fired{0});
+}
+
+void other_frequency_not_detected() {
+  Audio a;
+  a.silence(500).beeps(3200, 3, 300, 300).silence(2000);
+  CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, a).fired.empty());
+}
+
+void interleaved_profiles_each_fire_once() {
+  Audio a;
+  a.silence(500);
+  for (int i = 0; i < 3; i++)
+    a.tone(2700, 300).silence(150).tone(4000, 200).silence(150);
+  a.silence(2000);
+  const Result r = run({beeps_profile("Washer", 2700, 3, 200, 500), beeps_profile("Dryer", 4000, 3, 100, 300)}, a);
+  CHECK((r.fired == Fired{0, 1}));
+}
+
+void beeps_in_noise_at_0db_snr_detected() {
+  Audio a;
+  a.silence(500).beeps(2700, 3, 300, 300).silence(2000);
+  const double tone_rms = 0.1 / std::sqrt(2.0);
+  a.add_white_noise(tone_rms, 1);
+  CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, a).fired == Fired{0});
+}
+
+void noise_and_drum_never_detected() {
+  Audio a;
+  a.silence(60000).add_white_noise(0.05, 2);
+  // Drum: a 250 ms thump of low-passed loud noise every 1.3 s.
+  std::mt19937 rng(3);
+  std::normal_distribution<float> n(0.0f, 0.3f);
+  const size_t period = static_cast<size_t>(1.3 * FS);
+  const size_t len = static_cast<size_t>(0.25 * FS);
+  float lp = 0.0f;
+  for (size_t start = 0; start + len < a.x.size(); start += period) {
+    for (size_t i = 0; i < len; i++) {
+      lp += 0.2f * (n(rng) - lp);
+      a.x[start + i] += lp * 2.0f + n(rng) * 0.3f;
+    }
+  }
+  const Result r = run({beeps_profile("Washer", 2700, 3, 200, 500), beeps_profile("Single", 4000, 1, 50, 2000)}, a,
+                       /*learn=*/true);
+  CHECK(r.fired.empty());
+  CHECK(r.learned.empty());
+}
+
+void too_short_and_too_long_rejected() {
+  Audio short_beeps;
+  short_beeps.silence(500).beeps(2700, 3, 100, 300).silence(2000);
+  CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, short_beeps).fired.empty());
+
+  Audio long_beeps;
+  long_beeps.silence(500).beeps(2700, 3, 800, 300).silence(2000);
+  CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, long_beeps).fired.empty());
+}
+
+void gap_longer_than_max_gap_resets() {
+  Audio spread;
+  spread.silence(500).beeps(2700, 3, 300, 2000).silence(2000);
+  CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, spread).fired.empty());
+
+  // Two beeps, a long pause, then the full pattern: the first two are dropped.
+  Audio restart;
+  restart.silence(500).beeps(2700, 2, 300, 300).silence(3000).beeps(2700, 3, 300, 300).silence(2000);
+  CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, restart).fired == Fired{0});
+}
+
+void melody_detected_in_order_only() {
+  beep::Profile melody{"Melody", {{2000, 150, 350}, {2500, 150, 350}, {3000, 300, 500}}, 1500, 600000};
+
+  Audio in_order;
+  in_order.silence(500).tone(2000, 250).silence(100).tone(2500, 250).silence(100).tone(3000, 400).silence(2000);
+  CHECK(run({melody}, in_order).fired == Fired{0});
+
+  Audio shuffled;
+  shuffled.silence(500).tone(2500, 250).silence(100).tone(3000, 400).silence(100).tone(2000, 250).silence(2000);
+  CHECK(run({melody}, shuffled).fired.empty());
+}
+
+void cooldown_suppresses_then_expires() {
+  Audio a;
+  a.silence(500).beeps(2700, 3, 300, 300);
+  a.silence(10000).beeps(2700, 3, 300, 300);  // inside the 60 s cooldown
+  CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500, 60000)}, a).fired == Fired{0});
+
+  a.silence(60000).beeps(2700, 3, 300, 300).silence(2000);  // after it
+  CHECK((run({beeps_profile("Washer", 2700, 3, 200, 500, 60000)}, a).fired == Fired{0, 0}));
+}
+
+void learn_mode_reports_frequency_and_timing() {
+  Audio a;
+  a.silence(500).tone(2734, 412).silence(588).tone(2734, 412).silence(1000);
+  const Result r = run({}, a, /*learn=*/true);
+  CHECK(r.learned.size() == 2);
+  for (const beep::LearnedTone &t : r.learned) {
+    CHECK(std::fabs(t.freq_hz - 2734.0f) <= 0.03f * 2734.0f);
+    CHECK(std::abs(static_cast<int>(t.duration_ms) - 412) <= static_cast<int>(FRAME_MS));
+  }
+  if (r.learned.size() == 2) {
+    CHECK(r.learned[0].gap_ms == 0);
+    CHECK(std::abs(static_cast<int>(r.learned[1].gap_ms) - 588) <= static_cast<int>(2 * FRAME_MS));
+    std::printf("  learn: tone %.0f Hz, %u ms, gap %u ms\n", r.learned[1].freq_hz,
+                static_cast<unsigned>(r.learned[1].duration_ms), static_cast<unsigned>(r.learned[1].gap_ms));
+  }
+
+  // Off by default: the same audio logs nothing.
+  CHECK(run({}, a).learned.empty());
+}
+
+void learn_mode_splits_back_to_back_notes() {
+  Audio a;
+  a.silence(500).tone(2000, 300).tone(3000, 300).silence(1000);
+  const Result r = run({}, a, /*learn=*/true);
+  CHECK(r.learned.size() == 2);
+  if (r.learned.size() == 2) {
+    CHECK(std::fabs(r.learned[0].freq_hz - 2000.0f) <= 60.0f);
+    CHECK(std::fabs(r.learned[1].freq_hz - 3000.0f) <= 90.0f);
+  }
+}
+
+struct Test {
+  const char *name;
+  void (*fn)();
+};
+
+const Test TESTS[] = {
+    {"three_beeps_detected_once", three_beeps_detected_once},
+    {"other_frequency_not_detected", other_frequency_not_detected},
+    {"interleaved_profiles_each_fire_once", interleaved_profiles_each_fire_once},
+    {"beeps_in_noise_at_0db_snr_detected", beeps_in_noise_at_0db_snr_detected},
+    {"noise_and_drum_never_detected", noise_and_drum_never_detected},
+    {"too_short_and_too_long_rejected", too_short_and_too_long_rejected},
+    {"gap_longer_than_max_gap_resets", gap_longer_than_max_gap_resets},
+    {"melody_detected_in_order_only", melody_detected_in_order_only},
+    {"cooldown_suppresses_then_expires", cooldown_suppresses_then_expires},
+    {"learn_mode_reports_frequency_and_timing", learn_mode_reports_frequency_and_timing},
+    {"learn_mode_splits_back_to_back_notes", learn_mode_splits_back_to_back_notes},
+};
+
+}  // namespace
+
+int main() {
+  for (const Test &t : TESTS) {
+    g_test = t.name;
+    const int before = g_failures;
+    t.fn();
+    std::printf("%s %s\n", g_failures == before ? "ok  " : "FAIL", t.name);
+  }
+  std::printf("%d failure(s)\n", g_failures);
+  return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+}

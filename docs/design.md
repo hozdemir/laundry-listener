@@ -81,6 +81,17 @@ struct ToneEvent {       // one finished tone on one frequency channel
   uint32_t duration_ms;
 };
 
+struct LearnedTone {     // one tone heard in learn mode
+  float freq_hz;
+  uint32_t start_ms;
+  uint32_t duration_ms;
+  uint32_t gap_ms;       // since the previous learned tone ended
+};
+
+struct DetectorConfig {  // sample_rate, frame_size, min_level, tonality, release_frames
+  ...
+};
+
 }  // namespace beep
 ```
 
@@ -119,9 +130,15 @@ stable tone from its zero-crossing rate and logs one line per tone:
 [beep_detector] learn: tone 2734 Hz, 412 ms, gap 588 ms
 ```
 
-Zero-crossing counting is cheap and accurate for a clean beep. Broadband noise,
-such as the drum, has an unstable rate from frame to frame, so learn mode skips
-it. Copy the frequency and timing into a profile and turn learn mode off.
+Zero-crossing counting is cheap and accurate for a clean beep. A frame counts
+as tonal when the spacing between its upward zero crossings is regular. Broadband
+noise, such as the drum, crosses zero at irregular intervals, so learn mode skips
+it. The crossing rate alone would not be enough: white noise keeps a fairly
+steady rate from frame to frame. A frame whose frequency moves by more than 3%
+starts a new tone, so a melody without pauses still logs one line per note. The
+duration and gap come from the first and last crossing, so they are accurate to
+a period, not to a frame. Copy the frequency and timing into a profile and turn
+learn mode off.
 
 You can also record the beep with a phone and run
 `tools/beep_analyze.py recording.wav`. The script prints the tones it finds and
@@ -132,8 +149,10 @@ a ready-to-paste profile.
 A missed beep must not mean a missed notification. The firmware also uses
 ESPHome's `sound_level` sensor. When the room stays loud for
 `run_min_time` and then stays quiet for `quiet_time`, the device sends "a
-machine finished". It cannot say which machine. If a beep profile fired in the
-last few minutes, the fallback stays silent, so you get one message, not two.
+machine finished". It cannot say which machine. If a beep profile fired within
+`fallback_suppress_minutes` (longer than `quiet_time`, because the beep comes
+before the quiet period), the fallback stays silent, so you get one message,
+not two.
 
 ## Notifications
 
