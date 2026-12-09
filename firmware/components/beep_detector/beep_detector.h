@@ -1,0 +1,60 @@
+#pragma once
+
+#ifdef USE_ESP32
+
+#include "beep_core.h"
+
+#include "esphome/components/audio/audio_transfer_buffer.h"
+#include "esphome/components/microphone/microphone_source.h"
+#include "esphome/components/ring_buffer/ring_buffer.h"
+#include "esphome/core/automation.h"
+#include "esphome/core/component.h"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace esphome::beep_detector {
+
+// Feeds microphone audio to beep::Detector in the main loop and fires each
+// profile's on_detected trigger. The microphone task only copies samples into
+// a ring buffer, the same pattern as sound_level.
+class BeepDetector : public Component {
+ public:
+  void setup() override;
+  void loop() override;
+  void dump_config() override;
+  float get_setup_priority() const override { return setup_priority::AFTER_CONNECTION; }
+
+  void set_microphone_source(microphone::MicrophoneSource *source) { this->microphone_source_ = source; }
+  void set_frame_size(uint16_t frame_size) { this->config_.frame_size = frame_size; }
+  void set_min_level(float dbfs) { this->config_.min_level_dbfs = dbfs; }
+  void set_tonality(float tonality) { this->config_.tonality = tonality; }
+  void set_release_frames(uint8_t frames) { this->config_.release_frames = frames; }
+  void add_profile(const std::string &name, uint32_t max_gap_ms, uint32_t cooldown_ms, Trigger<> *trigger);
+  // Appends a note to the profile added last.
+  void add_note(float freq_hz, uint32_t min_ms, uint32_t max_ms);
+
+  void set_learn_mode(bool on);
+  // True if any profile fired within the last `window_ms`.
+  bool detected_within(uint32_t window_ms) const;
+
+ protected:
+  bool start_buffers_();
+
+  microphone::MicrophoneSource *microphone_source_{nullptr};
+  beep::DetectorConfig config_;
+  std::vector<beep::Profile> profiles_;  // moved into detector_ in setup()
+  std::vector<Trigger<> *> triggers_;
+  std::unique_ptr<beep::Detector> detector_;
+  bool learn_mode_{false};
+  bool has_detected_{false};
+  uint32_t last_detected_ms_{0};
+
+  std::unique_ptr<audio::RingBufferAudioSource> audio_source_;
+  std::weak_ptr<ring_buffer::RingBuffer> ring_buffer_;
+};
+
+}  // namespace esphome::beep_detector
+
+#endif
