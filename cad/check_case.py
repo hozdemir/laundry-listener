@@ -19,11 +19,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import case  # noqa: E402
 
 VARIANTS = [
-    {"WALL": 2.0},
+    {"WALL": 2.4, "RABBET_W": 1.2},
+    {"RABBET_H": 1.5, "HOLD_DOWN": False},
     {"MAGNETS": False},
     {"MIC_SHAPE": "square"},
     {"GASKET_T": 0.0, "SCREW": False, "LED_HOLE": False, "SNAP": False, "PORT_CHAMFER": 0.0},
-    {"ESP_T": 0.8, "FIT": 0.3, "LID_FIT": 0.3, "USB_OVERHANG": 1.0, "WALL": 2.4, "CORNER_R": 3.0},
+    {"ESP_T": 0.8, "FIT": 0.3, "LID_FIT": 0.3, "USB_OVERHANG": 1.0, "WALL": 2.4,
+     "RABBET_W": 1.2, "CORNER_R": 3.0},
 ]
 
 EPS_VOL = 1e-4   # mm^3: anything below is a numerical artefact of touching faces
@@ -72,7 +74,22 @@ def run(label, L, parts, base, lid):
     c.check(v < EPS_VOL, f"lid does not overlap base (overlap {v:.5f} mm^3)")
     below = lid.intersect(cq.Solid.makeBox(500, 500, L.z_lid - 1e-3, cq.Vector(-250, -250, 0)))
     gap = distance(below, base)
-    c.check(abs(gap - p.LID_FIT) < 0.01, f"lid lip to base clearance {gap:.3f} mm (configured {p.LID_FIT})")
+    c.check(abs(gap - p.LID_FIT) < 0.01, f"lid tongue to base clearance {gap:.3f} mm (configured {p.LID_FIT})")
+
+    # Rabbet: the lid's outline matches the base's, so the outside is flush.
+    bb_b, bb_l = base.BoundingBox(), lid.BoundingBox()
+    flush = max(abs(bb_b.xmin - bb_l.xmin), abs(bb_b.xmax - bb_l.xmax),
+                abs(bb_b.ymin - bb_l.ymin), abs(bb_b.ymax - bb_l.ymax))
+    c.check(flush < EPS_LEN, f"lid and base outsides are flush (offset {flush:.4f} mm)")
+
+    # The base's step is really there: just below the base's top edge, the wall
+    # is WALL - RABBET_W thick.
+    zs = L.z_lid - p.RABBET_H / 2
+    # The probe crosses the Y=0 wall clear of the snap groove and the corner blocks.
+    probe = cq.Solid.makeBox(0.2, p.WALL + 1, 0.2, cq.Vector(L.in_x / 2 + 6, -p.WALL - 0.5, zs))
+    wall_left = overlap(probe, base) / 0.04
+    c.check(abs(wall_left - (p.WALL - p.RABBET_W)) < 0.01,
+            f"rabbet leaves {wall_left:.2f} mm of base wall (expected {p.WALL - p.RABBET_W:.2f})")
 
     # A plug overmold (PLUG_W x PLUG_H) centred on the receptacle proxy can slide
     # from outside right up to the receptacle face.

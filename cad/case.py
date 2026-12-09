@@ -59,22 +59,26 @@ MIC_BACK_H = 1.2     # MEMS chip and solder joints on the back. guess
 
 # --- Clearances (per side) ----------------------------------------------------
 FIT = 0.25           # board to pocket
-LID_FIT = 0.2        # lid lip to base wall: the friction fit
-HOLD_FIT = 0.2       # gap between the lid's hold-down posts and the board
-TOP_GAP = 0.5        # minimum gap between the tallest board part and the lid lip
+LID_FIT = 0.2        # lid tongue to the base's rabbet step: the friction fit
+HOLD_FIT = 0.2       # gap between the lid's hold-down blocks and the board
+TOP_GAP = 0.5        # minimum gap between the tallest board part and the lid
 
 # --- Walls --------------------------------------------------------------------
-WALL = 1.6           # side wall thickness (>= 1.6 = four 0.4 mm lines)
+WALL = 2.0           # side wall thickness; the rabbet splits it into two halves
 FLOOR = 1.6          # base floor thickness
 LID_T = 1.6          # lid plate thickness
 CORNER_R = 2.0       # outside corner radius
-LIP_H = 2.5          # how far the lid lip reaches down into the base
-LIP_T = 1.2          # lid lip thickness
-SNAP = True          # snap bumps on the lip, grooves in the base
-SNAP_H = 0.3         # how far a snap bump sticks out of the lip
+# Lid joint: a rabbet (step). The inner part of the base wall top is cut down
+# by RABBET_H over RABBET_W; a tongue on the lid fills the step. The outside
+# stays flush and the seam is hidden behind the step.
+RABBET_H = 2.5       # depth of the step
+RABBET_W = 1.0       # width of the step; the lid tongue is RABBET_W - LID_FIT
+SNAP = True          # snap bumps on the tongue, grooves in the base step
+SNAP_H = 0.3         # how far a snap bump sticks out of the tongue
 SNAP_R = 0.8         # snap bump radius (half-round profile)
 SNAP_LEN = 8.0       # snap bump length
-HOLD_DOWN = True     # lid posts that press the board onto its ledges
+HOLD_DOWN = True     # lid blocks that press the board onto its ledges
+HOLD_BLOCK = 2.0     # side of each corner hold-down block (>= 5 lines of 0.4 mm)
 
 # --- USB-C cable --------------------------------------------------------------
 PLUG_W = 12.5        # cable plug overmold width. typical, measure your cable
@@ -169,6 +173,11 @@ def layout(p):
         raise ValueError("MIC_SHAPE must be 'round' or 'square'")
     if p.WALL < 1.2 or p.FLOOR < 1.2 or p.LID_T < 1.2:
         raise ValueError("WALL, FLOOR and LID_T must be at least 1.2 mm")
+    # Every printed feature must be at least two 0.4 mm lines wide.
+    if p.RABBET_W - p.LID_FIT < 0.8 or p.WALL - p.RABBET_W < 0.8:
+        raise ValueError("RABBET_W - LID_FIT and WALL - RABBET_W must be at least 0.8 mm")
+    if p.HOLD_BLOCK < 1.6 or p.HOLD_BLOCK + 0.2 > p.ESP_PARTS_MARGIN + p.FIT:
+        raise ValueError("HOLD_BLOCK must be at least 1.6 mm and fit in the pad strip")
 
     usb_front_x = p.FIT
     board_x0 = usb_front_x + p.USB_OVERHANG
@@ -186,9 +195,9 @@ def layout(p):
     pocket = p.MIC_SIZE + 2 * p.FIT
     rim_y0 = board_y1 + p.WIRE_GAP
     mic_cy = rim_y0 + p.MIC_RIM_T + pocket / 2
-    # The lid lip forms the far side of the mic pocket.
-    in_y = mic_cy + pocket / 2 + p.LIP_T + p.LID_FIT
-    in_x = max(board_x1 + p.FIT, pocket + 2 * (p.MIC_RIM_T + p.LIP_T + p.LID_FIT))
+    # The pocket rim hangs from the lid, LID_FIT clear of the base walls.
+    in_y = mic_cy + pocket / 2 + p.MIC_RIM_T + p.LID_FIT
+    in_x = max(board_x1 + p.FIT, pocket + 2 * (p.MIC_RIM_T + p.LID_FIT))
     mic_cx = in_x / 2
 
     magnet_xs = ()
@@ -204,7 +213,6 @@ def layout(p):
     parts_top = z_board_top + max(p.USB_H, p.ESP_PARTS_H)
     z_lid = max(
         parts_top + p.TOP_GAP,                              # clear of the USB-C shell
-        z_board_top + p.ESP_PARTS_H + p.TOP_GAP + p.LIP_H,  # lip clears the parts
         usb_cz + open_h / 2,                                # plug opening fits under the lid
         z_plinth + p.WIRE_SPACE + p.MIC_BACK_H + p.MIC_T + p.GASKET_T,
     )
@@ -234,7 +242,7 @@ def layout(p):
         z_mic_back=z_mic_front - p.MIC_T,
         z_lid=z_lid,
         z_top=z_lid + p.LID_T,
-        z_snap=z_lid - p.LIP_H / 2,
+        z_snap=z_lid - p.RABBET_H / 2,
         magnet_xs=magnet_xs,
         z_plinth=z_plinth,
     )
@@ -329,10 +337,11 @@ def build_base(L):
     # Ledges under both short edges of the board.
     base = base.union(box(0, 0, p.FLOOR - 0.01, L.board_x0 + p.ESP_LEDGE, L.board_y1, L.z_board))
     base = base.union(box(L.board_x1 - p.ESP_LEDGE, 0, p.FLOOR - 0.01, L.in_x, L.board_y1, L.z_board))
-    # Two posts on the wired side keep the board from sliding toward the mic.
-    for x0 in (L.board_x0 + 0.3, L.board_x1 - 1.5):
+    # Two stops on the wired side keep the board from sliding toward the mic.
+    # Each grows out of an end wall, so none is a free-standing pin.
+    for x0, x1 in ((-0.01, L.board_x0 + 2.0), (L.board_x1 - 2.0, L.in_x + 0.01)):
         base = base.union(box(x0, L.board_y1 + p.FIT, p.FLOOR - 0.01,
-                              x0 + 1.2, L.board_y1 + p.FIT + 1.2, L.z_board_top + 1.0))
+                              x1, L.board_y1 + p.FIT + 1.6, L.z_board_top + 1.0))
 
     if p.MAGNETS:
         # One slab under the mic end of the case holds both magnet pockets.
@@ -350,10 +359,15 @@ def build_base(L):
         csk = (p.SCREW_HEAD_D - p.SCREW_D) / 2
         base = base.cut(cone(sx, sy, z_boss, p.SCREW_HEAD_D, p.SCREW_D, csk))
 
+    # Rabbet: cut the inner part of the wall top down by RABBET_H.
+    rw = p.RABBET_W
+    base = base.cut(box(-rw, -rw, L.z_lid - p.RABBET_H, L.in_x + rw, L.in_y + rw, L.z_lid + 1,
+                        L.cavity_r + rw))
+
     base = base.cut(usb_opening(L))
 
     if p.SNAP:
-        for y_face, sign in ((0.0, -1), (L.in_y, 1)):
+        for y_face, sign in ((-rw, -1), (L.in_y + rw, 1)):
             # Groove axis sits where the lid's bump axis sits; radius adds LID_FIT.
             axis_y = y_face - sign * (p.LID_FIT + p.SNAP_R - p.SNAP_H)
             base = base.cut(xcyl(L.in_x / 2 - p.SNAP_LEN / 2 - p.LID_FIT, axis_y, L.z_snap,
@@ -366,15 +380,16 @@ def build_lid(L):
     w = p.WALL
     lid = box(-w, -w, L.z_lid, L.in_x + w, L.in_y + w, L.z_top, p.CORNER_R)
 
-    # Friction lip.
-    f, t = p.LID_FIT, p.LIP_T
-    r_out = max(L.cavity_r - f, 0.0)
-    lip = box(f, f, L.z_lid - p.LIP_H, L.in_x - f, L.in_y - f, L.z_lid + 0.01, r_out)
-    lip = lip.cut(box(f + t, f + t, L.z_lid - p.LIP_H - 1, L.in_x - f - t, L.in_y - f - t, L.z_lid + 1))
-    lid = lid.union(lip)
+    # Rabbet tongue: fills the base's step, LID_FIT clear of it on the outside
+    # and underneath. Its inner face is flush with the cavity wall.
+    f = p.LID_FIT
+    t = p.RABBET_W - f
+    tongue = box(-t, -t, L.z_lid - p.RABBET_H + f, L.in_x + t, L.in_y + t, L.z_lid + 0.01,
+                 L.cavity_r + t)
+    lid = lid.union(tongue.cut(box(0, 0, 0, L.in_x, L.in_y, L.z_top + 1, L.cavity_r)))
 
     if p.SNAP:
-        for y_face, sign in ((f, -1), (L.in_y - f, 1)):
+        for y_face, sign in ((-t, -1), (L.in_y + t, 1)):
             axis_y = y_face - sign * (p.SNAP_R - p.SNAP_H)
             bump = xcyl(L.in_x / 2 - p.SNAP_LEN / 2, axis_y, L.z_snap, p.SNAP_R, p.SNAP_LEN)
             outside = box(L.in_x / 2 - p.SNAP_LEN, y_face if sign > 0 else y_face - 2, L.z_snap - 2,
@@ -395,11 +410,20 @@ def build_lid(L):
                                 2 * rib_r, p.MIC_T).intersect(
                 cbox(L.mic_cx, L.mic_cy, 0, L.pocket + 0.01, L.pocket + 0.01, L.z_top)))
 
-    # Hold-down posts: two over the far corners of the PCB, one pad over the USB-C shell.
+    # Hold-down blocks: two over the far corners of the PCB, in the pad strips,
+    # and one pad over the USB-C shell. Each corner block keeps LID_FIT from the
+    # base wall below the rabbet and joins the tongue above it, so it is braced
+    # on two sides instead of standing free.
     if p.HOLD_DOWN:
         z0 = L.z_board_top + p.HOLD_FIT
-        for y0 in (L.board_y0 + 0.3, L.board_y1 - 1.3):
-            lid = lid.union(box(L.board_x1 - 1.25, y0, z0, L.board_x1 - 0.25, y0 + 1.0, L.z_lid + 0.01))
+        z_join = L.z_lid - p.RABBET_H + f
+        x0 = L.board_x1 - p.HOLD_BLOCK
+        for y0, y1, wall_y in ((f, L.board_y0 + p.HOLD_BLOCK, -0.01),
+                               (L.board_y1 - p.HOLD_BLOCK, L.board_y1, None)):
+            # Rounded to stay LID_FIT clear of a rounded cavity corner.
+            lid = lid.union(box(x0, y0, z0, L.in_x - f, y1, L.z_lid + 0.01, max(L.cavity_r - f, 0.0)))
+            lid = lid.union(box(x0, y0 if wall_y is None else wall_y, z_join,
+                                L.in_x + 0.01, y1, L.z_lid + 0.01))
         lid = lid.union(cbox(L.usb_front_x + 3.5, L.usb_cy, L.z_board_top + p.USB_H + p.HOLD_FIT,
                              3.0, 5.0, L.z_lid + 0.01))
 
@@ -413,8 +437,8 @@ def build_lid(L):
         lx, ly = L.led_xy
         lid = lid.cut(cyl(lx, ly, L.z_board_top, p.LED_HOLE_D, L.z_top))
 
-    # Clear the lip where the USB-C receptacle sits against the end wall.
-    lid = lid.cut(box(-1, L.open_y0, L.z_lid - p.LIP_H - 1, f + t + 0.5, L.open_y1, L.z_lid))
+    # Clear the tongue where the USB-C opening passes through the end wall.
+    lid = lid.cut(box(-p.WALL - 1, L.open_y0, L.z_lid - p.RABBET_H - 1, 0.01, L.open_y1, L.z_lid))
     return lid
 
 
