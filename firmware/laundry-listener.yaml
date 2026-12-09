@@ -180,8 +180,37 @@ switch:
     restore_mode: ALWAYS_OFF
     turn_on_action:
       - lambda: id(detector).set_learn_mode(true);
+      - light.turn_on:
+          id: board_led
+          effect: Slow blink
     turn_off_action:
       - lambda: id(detector).set_learn_mode(false);
+      - light.turn_off: board_led
+
+# The SuperMini's blue LED (GPIO8, on when low) blinks slowly in learn mode.
+# GPIO8 is a strapping pin; driving it after boot is fine.
+output:
+  - platform: gpio
+    id: board_led_pin
+    pin:
+      number: GPIO8
+      inverted: true
+      ignore_strapping_warning: true
+
+light:
+  - platform: binary
+    id: board_led
+    output: board_led_pin
+    internal: true
+    restore_mode: ALWAYS_OFF
+    effects:
+      - strobe:
+          name: Slow blink
+          colors:
+            - state: true
+              duration: 1s
+            - state: false
+              duration: 1s
 
 # Learn mode: the last signal heard becomes the machine's profile, kept in flash.
 button:

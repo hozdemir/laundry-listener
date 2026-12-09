@@ -56,7 +56,8 @@ in the YAML from a phone recording.
 2. Open the device's page at `http://laundry-listener.local`. It shows the
    live log, the switches and the buttons. Everything below also works from
    Home Assistant.
-3. Turn on the **Learn mode** switch.
+3. Turn on the **Learn mode** switch. The blue LED on the board blinks slowly
+   while learn mode is on.
 4. Make the washer beep. Most machines beep when you press a button, but the
    end-of-cycle signal is often different, so wait for a real cycle end if you
    can. The log shows one line per tone:
