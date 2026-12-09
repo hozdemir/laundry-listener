@@ -4,7 +4,20 @@ A two-part printed case for the ESP32-C3 SuperMini and the INMP441
 microphone: a base that holds the board and a lid that holds the microphone.
 The lid snaps on; no screws are needed.
 
-Outside size with the default parameters: 27.6 × 42.4 × 11.2 mm.
+Outside size with the default parameters: 25.8 × 42.4 × 11.2 mm.
+
+Mount it upright on the side of the machine, with the USB-C end facing down,
+so the cable hangs straight down and the microphone faces into the room.
+
+## USB-C port
+
+The end wall has a hole only the size of the USB-C receptacle (9.6 × 3.8 mm
+with the default `PORT_FIT`). The cable's plastic overmold stays outside, so
+the receptacle must sit close to the outer face. Where the board meets the end
+wall, the wall is thinned from inside to `USB_WALL` (0.8 mm), and the board's
+end sits in that pocket. The receptacle face ends up 0.45 mm behind the outer
+face. Up to about 1 mm (`USB_MAX_RECESS`), a plug still seats fully. The
+script refuses values outside 0 to 1 mm.
 
 ## Lid joint
 
@@ -72,8 +85,10 @@ edit `case.py`.
 
 - FDM, 0.4 mm nozzle, PLA or PETG, 0.2 mm layers.
 - 5 perimeters (the walls are 2.0 mm), 20 % infill.
-- No supports. The base prints floor down. The lid STL is already flipped,
-  outside face down.
+- No supports and no brim. The base prints floor down. The lid STL is
+  already flipped, outside face down. Both stand on a flat face with round
+  corners. The 1 mm edge rounding (`EDGE_R`) on the bed side stays near 45
+  degrees, so it prints cleanly.
 - If the lid is too tight, raise `LID_FIT` by 0.05 mm. If it falls off, lower
   it or raise `SNAP_H`.
 
@@ -89,15 +104,15 @@ edit `case.py`.
    countersunk screw from inside before the board goes in, or glue two
    10 × 3 mm magnets into the pockets from inside with the same pole facing
    out. With double-sided tape, stick it on at the end; the back is flat.
-3. **Place the board.** Slide the USB-C end into the end-wall opening and lay
-   the board flat on its two ledges, with the wired pin row facing the
+3. **Place the board.** Tilt the board, push the USB-C receptacle into the
+   hole in the end wall, and lay the board flat on its two ledges, with the wired pin row facing the
    microphone end.
 4. **Place the microphone.** If you use a foam gasket, lay a ring (about
    12 mm outside, 3 mm inside, 1 mm thick) in the lid pocket, centred on the
    sound port. Press the module in front face down. The ribs in the pocket
    hold it.
 5. **Close the lid.** Fold the wires into the gap between the board and the
-   microphone. Line up the lid's cut-out with the USB-C opening and press until
+   microphone. Line up the lid's cut-out with the USB-C end and press until
    the snaps click. The two corner blocks and the pad on the lid press the
    board onto its ledges.
 
@@ -111,4 +126,5 @@ These values are guesses. Check them on your boards with calipers:
 - `ESP_PARTS_H`, `ESP_LEDGE`: tallest part on top, and that the bottom is
   clear 1.2 mm in from each short edge.
 - `MIC_SIZE`, `MIC_SHAPE`: your INMP441 module's outline.
-- `PLUG_W`, `PLUG_H`: the overmold of the cable you will use.
+- `USB_W`, `USB_H`: the receptacle's outline. The hole is this plus
+  `PORT_FIT` on each side.

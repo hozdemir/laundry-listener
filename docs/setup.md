@@ -50,7 +50,8 @@ placeholders. Replace them with your machines' real beeps.
 
 ### With learn mode
 
-1. Place the device where it will live, next to the machines.
+1. Place the device where it will live, next to the machines. Mount it
+   upright with the USB-C end facing down and the lid facing into the room.
 2. Open the device's page at `http://laundry-listener.local`. It shows the
    live log and the switches. You can also run
    `.venv/bin/esphome logs firmware/laundry-listener.yaml`.

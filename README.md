@@ -13,7 +13,7 @@
 
 <p align="center">
   <b>Your washer and dryer already tell you when they finish. This device listens.</b><br>
-  An ESP32-C3 and a tiny digital microphone in a 28 × 43 × 11 mm printed case.<br>
+  An ESP32-C3 and a tiny digital microphone in a 26 × 43 × 11 mm printed case.<br>
   It hears the end-of-cycle beep, works out which machine made it, and sends you a message.
 </p>
 
@@ -73,8 +73,9 @@ machines can hear both, and tell them apart by pitch and rhythm.
     <td valign="top">
       <h3>🪶 Tiny and cheap</h3>
       About 4 USD of parts, no PCB, five wires. The parametric case closes
-      with a stepped, snap-fit lid and mounts with magnets, an M3 screw or
-      tape.
+      with a stepped, snap-fit lid, prints without supports or a brim, and
+      mounts with magnets, an M3 screw or tape. Mount it upright with the
+      USB-C end down, and the cable hangs straight down.
     </td>
   </tr>
 </table>
@@ -83,7 +84,7 @@ machines can hear both, and tell them apart by pitch and rhythm.
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="docs/images/case-iso.svg" alt="Closed case with sound port and USB-C opening"><br><sub>Closed. Sound port on top, USB-C at the end.</sub></td>
+    <td align="center" width="50%"><img src="docs/images/case-iso.svg" alt="Closed case with sound port and USB-C port"><br><sub>Closed. Sound port on top, a receptacle-sized USB-C hole at the end.</sub></td>
     <td align="center" width="50%"><img src="docs/images/case-exploded.svg" alt="Exploded view of base, board and lid"><br><sub>Exploded. The board sits in the base, the microphone in the lid.</sub></td>
   </tr>
   <tr>
