@@ -6,6 +6,9 @@ of the SuperMini, so the wires stay short and leave the board on one side.
 
 ![Wiring diagram](images/wiring.svg)
 
+Both boards are drawn to scale, seen from the top. To change the drawing, edit
+and run `tools/draw_wiring.py`.
+
 | INMP441 | ESP32-C3 SuperMini | Signal |
 |---|---|---|
 | VDD | 3V3 | 3.3 V power |
@@ -17,9 +20,10 @@ of the SuperMini, so the wires stay short and leave the board on one side.
 
 ## Before you solder
 
-- Check the pin labels on your own boards. The SuperMini is made by many
-  vendors, and some batches print the rows in a different order. The GPIO
-  numbers are what count, not the position.
+- Check the pin labels on your own boards. The SuperMini and the INMP441
+  module are made by many vendors, and some batches place the pins in a
+  different order. The printed labels are what count, not the position in
+  the diagram.
 - Do not connect VDD to 5V. The INMP441 runs from 1.8 V to 3.3 V.
 - Leave GPIO2, GPIO8 and GPIO9 free. They are strapping pins that decide how
   the chip boots. GPIO8 also drives the onboard blue LED.
