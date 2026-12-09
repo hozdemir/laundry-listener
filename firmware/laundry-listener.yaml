@@ -1,0 +1,243 @@
+# Laundry Listener: hears the end-of-cycle beep of a washer and a dryer and
+# tells Home Assistant, ntfy and Telegram which one finished.
+#
+# Wiring (ESP32-C3 SuperMini, one header row):
+#   INMP441 SCK -> GPIO4, WS -> GPIO3, SD -> GPIO1, L/R -> GND, VDD -> 3V3, GND -> GND
+#
+# First run: turn on the "Learn mode" switch, let each machine beep, read the
+# "learn: tone ... Hz, ... ms, gap ... ms" lines in the log, and put the values
+# into the washer_* and dryer_* substitutions below: min_duration about 0.7x
+# and max_duration about 1.3x the logged length plus 30 ms. Then turn learn
+# mode off. Or record the beep with a phone and run tools/beep_analyze.py on
+# the file; it prints ready-made values.
+
+substitutions:
+  name: laundry-listener
+  friendly_name: Laundry Listener
+
+  # Microphone pins.
+  mic_sck_pin: GPIO4
+  mic_ws_pin: GPIO3
+  mic_sd_pin: GPIO1
+
+  # Detector. Frames quieter than min_level (dBFS RMS) are ignored. Lower it if
+  # the device is far from the machines. tonality is the share of a frame's
+  # energy that must sit at the beep frequency (1.0 = pure tone).
+  min_level: -70dB
+  tonality: "0.3"
+  max_gap: 1500ms  # longest pause between two beeps of one signal
+  cooldown: 10min  # ignore repeats of the same signal for this long
+
+  # Washer. Placeholder values: replace them with what learn mode reports.
+  washer_name: Washer
+  washer_frequency: 2700Hz
+  washer_beeps: "3"
+  washer_min_duration: 200ms
+  washer_max_duration: 600ms
+
+  # Dryer. Placeholder values: replace them with what learn mode reports.
+  dryer_name: Dryer
+  dryer_frequency: 4000Hz
+  dryer_beeps: "5"
+  dryer_min_duration: 100ms
+  dryer_max_duration: 400ms
+
+  # Fallback for a missed beep: the room was loud (above run_level, dBFS RMS,
+  # averaged over 30 s) for run_min_time, then quiet for quiet_time. Silent if
+  # a beep was detected in the last fallback_suppress_minutes, which must be
+  # longer than quiet_time. Watch the "Sound level" sensor to pick run_level.
+  run_level: "-50"
+  run_min_time: 10min
+  quiet_time: 5min
+  fallback_suppress_minutes: "10"
+  fallback_name: A machine
+
+  # Notification channels. Home Assistant is always on. Set the URLs in secrets.yaml.
+  ntfy_enabled: "false"
+  telegram_enabled: "false"
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32-c3-devkitm-1  # works for the ESP32-C3 SuperMini
+  framework:
+    type: esp-idf
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [beep_detector]
+
+logger:
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+  reboot_timeout: 0s  # keep running without Home Assistant
+  # Lets the device fire esphome.laundry_finished. In Home Assistant, also enable
+  # "Allow the device to perform Home Assistant actions" for this device.
+  homeassistant_services: true
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: ${friendly_name} Setup
+    password: !secret ap_password
+
+captive_portal:
+
+http_request:
+  timeout: 10s
+
+i2s_audio:
+  - id: i2s_in
+    i2s_lrclk_pin: ${mic_ws_pin}
+    i2s_bclk_pin: ${mic_sck_pin}
+
+microphone:
+  - platform: i2s_audio
+    id: mic
+    i2s_audio_id: i2s_in
+    i2s_din_pin: ${mic_sd_pin}
+    adc_type: external
+    pdm: false
+    sample_rate: 16000
+    bits_per_sample: 32bit  # INMP441: 24-bit samples in 32-bit slots
+    channel: left  # L/R tied to GND
+
+beep_detector:
+  id: detector
+  microphone: mic
+  min_level: ${min_level}
+  tonality: ${tonality}
+  profiles:
+    - name: ${washer_name}
+      frequency: ${washer_frequency}
+      beeps: ${washer_beeps}
+      min_duration: ${washer_min_duration}
+      max_duration: ${washer_max_duration}
+      max_gap: ${max_gap}
+      cooldown: ${cooldown}
+      on_detected:
+        - event.trigger:
+            id: washer_event
+            event_type: finished
+        - script.execute:
+            id: notify
+            machine: ${washer_name}
+    - name: ${dryer_name}
+      frequency: ${dryer_frequency}
+      beeps: ${dryer_beeps}
+      min_duration: ${dryer_min_duration}
+      max_duration: ${dryer_max_duration}
+      max_gap: ${max_gap}
+      cooldown: ${cooldown}
+      on_detected:
+        - event.trigger:
+            id: dryer_event
+            event_type: finished
+        - script.execute:
+            id: notify
+            machine: ${dryer_name}
+
+event:
+  - platform: template
+    id: washer_event
+    name: ${washer_name}
+    event_types: [finished]
+  - platform: template
+    id: dryer_event
+    name: ${dryer_name}
+    event_types: [finished]
+
+switch:
+  - platform: template
+    name: Learn mode
+    icon: mdi:ear-hearing
+    entity_category: config
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    turn_on_action:
+      - lambda: id(detector).set_learn_mode(true);
+    turn_off_action:
+      - lambda: id(detector).set_learn_mode(false);
+
+text_sensor:
+  - platform: template
+    id: last_finished
+    name: Last finished
+    icon: mdi:washing-machine
+
+sensor:
+  - platform: sound_level
+    passive: true  # listens while beep_detector runs the microphone
+    measurement_duration: 1s
+    rms:
+      id: room_level
+      name: Sound level
+      filters:
+        - sliding_window_moving_average:
+            window_size: 30
+            send_every: 10
+
+binary_sensor:
+  - platform: template
+    id: machine_running
+    name: Machine running
+    lambda: return id(room_level).state > ${run_level};
+    filters:
+      - delayed_on: ${run_min_time}
+      - delayed_off: ${quiet_time}
+    on_release:
+      - if:
+          condition:
+            lambda: return !id(detector).detected_within(${fallback_suppress_minutes} * 60 * 1000);
+          then:
+            - script.execute:
+                id: notify
+                machine: ${fallback_name}
+
+# Every notification goes through here.
+script:
+  - id: notify
+    mode: queued
+    parameters:
+      machine: string
+    then:
+      - logger.log:
+          format: "%s finished"
+          args: [machine.c_str()]
+      - text_sensor.template.publish:
+          id: last_finished
+          state: !lambda return machine;
+      - homeassistant.event:
+          event: esphome.laundry_finished
+          data:
+            machine: !lambda return machine;
+      - if:
+          condition:
+            lambda: return ${ntfy_enabled};
+          then:
+            - http_request.post:
+                url: !secret ntfy_url
+                request_headers:
+                  Title: ${friendly_name}
+                  Tags: white_check_mark
+                body: !lambda return machine + " finished";
+      - if:
+          condition:
+            lambda: return ${telegram_enabled};
+          then:
+            - http_request.post:
+                url: !secret telegram_url
+                json:
+                  chat_id: !secret telegram_chat_id
+                  text: !lambda return machine + " finished";
