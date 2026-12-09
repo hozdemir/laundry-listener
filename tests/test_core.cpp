@@ -217,6 +217,80 @@ void learn_mode_splits_back_to_back_notes() {
   }
 }
 
+// The last signal becomes the profile; a stray button beep before a long
+// pause is left out. The learned profile then detects the same audio.
+void learned_beeps_profile_detects_signal() {
+  Audio a;
+  a.silence(500).tone(3500, 120).silence(3000).beeps(2700, 3, 300, 300).silence(2000);
+  const Result r = run({}, a, /*learn=*/true);
+  beep::Profile p;
+  const std::string err = beep::profile_from_tones(r.learned, beeps_profile("Washer", 1000, 1, 10, 20, 1000), beep::DetectorConfig{}, &p);
+  CHECK(err.empty());
+  CHECK(p.name == "Washer");
+  CHECK(p.cooldown_ms == 1000);
+  CHECK(p.notes.size() == 3);
+  for (const beep::Note &n : p.notes) {
+    CHECK(std::fabs(n.freq_hz - 2700.0f) <= 40.0f);
+    CHECK(n.freq_hz == p.notes[0].freq_hz && n.min_ms == p.notes[0].min_ms && n.max_ms == p.notes[0].max_ms);
+    CHECK(n.min_ms <= 220 && n.max_ms >= 380 && n.max_ms <= 450);
+  }
+  CHECK(p.max_gap_ms == 1500);
+  CHECK(beep::describe(p).rfind("3 x 27", 0) == 0);
+  CHECK(run({p}, a).fired == Fired{0});
+  // The stray beep alone does not match it.
+  Audio stray;
+  stray.silence(500).tone(3500, 120).silence(2000);
+  CHECK(run({p}, stray).fired.empty());
+}
+
+void learned_melody_profile_keeps_order() {
+  Audio a;
+  a.silence(500).tone(2093, 200).silence(150).tone(2637, 200).silence(150).tone(3136, 400).silence(2000);
+  const Result r = run({}, a, /*learn=*/true);
+  beep::Profile p;
+  CHECK(beep::profile_from_tones(r.learned, beeps_profile("Dryer", 1000, 1, 10, 20), beep::DetectorConfig{}, &p).empty());
+  CHECK(p.notes.size() == 3);
+  if (p.notes.size() == 3) {
+    CHECK(std::fabs(p.notes[0].freq_hz - 2093.0f) <= 40.0f);
+    CHECK(std::fabs(p.notes[1].freq_hz - 2637.0f) <= 40.0f);
+    CHECK(std::fabs(p.notes[2].freq_hz - 3136.0f) <= 50.0f);
+    CHECK(p.notes[2].min_ms > p.notes[0].min_ms && p.notes[2].max_ms > p.notes[0].max_ms);  // own window per note
+  }
+  CHECK(beep::describe(p).rfind("3 notes: ", 0) == 0);
+  CHECK(run({p}, a).fired == Fired{0});
+  Audio reversed;
+  reversed.silence(500).tone(3136, 400).silence(150).tone(2637, 200).silence(150).tone(2093, 200).silence(2000);
+  CHECK(run({p}, reversed).fired.empty());
+}
+
+void learned_profile_rejects_bad_input() {
+  const beep::DetectorConfig cfg;
+  const beep::Profile base = beeps_profile("Washer", 1000, 1, 10, 20);
+  beep::Profile p = base;
+  CHECK(!beep::profile_from_tones({}, base, cfg, &p).empty());
+  CHECK(p.notes.size() == 1);  // untouched on error
+
+  std::vector<beep::LearnedTone> many;
+  for (uint32_t i = 0; i <= beep::MAX_LEARNED_NOTES; i++)
+    many.push_back({2700.0f, i * 600, 300, i == 0 ? 0u : 300u});
+  CHECK(!beep::profile_from_tones(many, base, cfg, &p).empty());
+  // The same tones after a long pause: only the last signal counts.
+  many[many.size() - 3].gap_ms = 5000;
+  CHECK(beep::profile_from_tones(many, base, cfg, &p).empty());
+  CHECK(p.notes.size() == 3);
+
+  CHECK(!beep::profile_from_tones({{150.0f, 0, 300, 0}}, base, cfg, &p).empty());
+}
+
+void check_profiles_finds_conflicts() {
+  const beep::DetectorConfig cfg;
+  CHECK(beep::check_profiles({beeps_profile("A", 2700, 3, 200, 500), beeps_profile("B", 4000, 5, 100, 400)}, cfg).empty());
+  CHECK(beep::check_profiles({beeps_profile("A", 2700, 3, 200, 500), beeps_profile("B", 2700, 1, 100, 400)}, cfg).empty());
+  CHECK(!beep::check_profiles({beeps_profile("A", 2700, 3, 200, 500), beeps_profile("B", 2740, 5, 100, 400)}, cfg).empty());
+  CHECK(!beep::check_profiles({beeps_profile("A", 2700, 3, 500, 200)}, cfg).empty());
+  CHECK(!beep::check_profiles({beep::Profile{"A", {}, 1500, 0}}, cfg).empty());
+}
+
 struct Test {
   const char *name;
   void (*fn)();
@@ -234,6 +308,10 @@ const Test TESTS[] = {
     {"cooldown_suppresses_then_expires", cooldown_suppresses_then_expires},
     {"learn_mode_reports_frequency_and_timing", learn_mode_reports_frequency_and_timing},
     {"learn_mode_splits_back_to_back_notes", learn_mode_splits_back_to_back_notes},
+    {"learned_beeps_profile_detects_signal", learned_beeps_profile_detects_signal},
+    {"learned_melody_profile_keeps_order", learned_melody_profile_keeps_order},
+    {"learned_profile_rejects_bad_input", learned_profile_rejects_bad_input},
+    {"check_profiles_finds_conflicts", check_profiles_finds_conflicts},
 };
 
 }  // namespace

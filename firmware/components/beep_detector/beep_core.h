@@ -46,6 +46,26 @@ struct DetectorConfig {
 };
 
 static constexpr size_t MAX_CHANNELS = 32;  // channel sets are uint32_t bitmasks
+static constexpr size_t MAX_LEARNED_NOTES = 16;
+static constexpr float MIN_FREQUENCY = 200.0f;
+
+// Highest frequency a note may use at this config.
+float max_frequency(const DetectorConfig &cfg);
+// Width of one Goertzel bin. Distinct note frequencies must be this far apart.
+float bin_hz(const DetectorConfig &cfg);
+
+// Builds a profile from the tones heard in learn mode, with the same rules as
+// tools/beep_analyze.py. Only the last signal counts: the tones after the last
+// pause longer than base.max_gap_ms. Name and cooldown come from `base`.
+// Returns an empty string on success, else why no profile could be built.
+std::string profile_from_tones(const std::vector<LearnedTone> &tones, const Profile &base,
+                               const DetectorConfig &cfg, Profile *out);
+// Returns an empty string if the detector can run these profiles together,
+// else what is wrong: a bad note, too many channels or two frequencies closer
+// than one bin.
+std::string check_profiles(const std::vector<Profile> &profiles, const DetectorConfig &cfg);
+// One line for a log or a sensor, such as "3 x 2734 Hz, 260-570 ms".
+std::string describe(const Profile &profile);
 
 // On/off state of one tone over frames. A tone ends after more than
 // `release` frames without "on"; the dropout frames are not counted.
