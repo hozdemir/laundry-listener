@@ -156,7 +156,12 @@ nothing when it is off.
 
 The level is the tone's loudest frame against a full-scale sine. When you save
 a profile, tones more than 20 dB below the loudest one are dropped, so faint
-room sounds between and after the signal do not end up in it.
+room sounds between and after the signal do not end up in it. Before that, a
+tone at 2x or 3x the next one that ends at most three frames before it and is
+shorter is folded into that note as its attack: a click at the start of a beep
+can make the overtone win for a frame or two before the fundamental settles. A
+Bosch dryer heard close up was learned as "4788 2394 2394 2394 Hz" without
+this. The log still shows the attack as its own line.
 
 The first version counted zero crossings. That was cheap and exact for a clean
 beep, but a real chime note with overtones and a second component crossed zero
