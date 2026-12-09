@@ -20,7 +20,7 @@ import case  # noqa: E402
 
 VARIANTS = [
     {"WALL": 2.4, "RABBET_W": 1.2},
-    {"RABBET_H": 1.5, "HOLD_DOWN": False},
+    {"RABBET_H": 1.5, "HOLD_DOWN": False, "EDGE_R": 0.0, "CORNER_R": 2.0},
     {"MAGNETS": False},
     {"MIC_SHAPE": "square"},
     {"GASKET_T": 0.0, "SCREW": False, "LED_HOLE": False, "SNAP": False, "PORT_CHAMFER": 0.0},
@@ -141,6 +141,16 @@ def run(label, L, parts, base, lid):
         for k in ("magnet1", "magnet2"):
             zb = proxies[k].BoundingBox().zmin
             c.check(abs(zb - p.MAGNET_SKIN) < EPS_LEN, f"{k} sits {zb:.2f} mm above the back face")
+
+    # Brim-free printing: each part stands on one flat face that covers most of
+    # its footprint, and the vertical corners are round.
+    for name, part, bed_z in (("base", base, 0.0), ("lid", lid, L.z_top)):
+        bb = part.BoundingBox()
+        flat = [f for f in part.Faces() if f.geomType() == "PLANE"
+                and abs(f.BoundingBox().zmin - bed_z) < EPS_LEN and abs(f.BoundingBox().zmax - bed_z) < EPS_LEN]
+        area = sum(f.Area() for f in flat)
+        share = area / (bb.xlen * bb.ylen)
+        c.check(share > 0.8, f"{name} bed face covers {share:.0%} of its footprint")
 
     zmin = base.BoundingBox().zmin
     c.check(abs(zmin) < EPS_LEN, "base back face is at z=0")

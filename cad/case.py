@@ -67,7 +67,11 @@ TOP_GAP = 0.5        # minimum gap between the tallest board part and the lid
 WALL = 2.0           # side wall thickness; the rabbet splits it into two halves
 FLOOR = 1.6          # base floor thickness
 LID_T = 1.6          # lid plate thickness
-CORNER_R = 2.0       # outside corner radius
+CORNER_R = 3.0       # outside radius of the vertical corners; round corners
+#                      pull less on the print bed, so no brim is needed
+EDGE_R = 1.0         # outside rounding of the top and bottom faces. Both face
+#                      the bed when printing; up to 1.2 mm the steepest layer
+#                      stays near 45 degrees, so no supports and no brim
 # Lid joint: a rabbet (step). The inner part of the base wall top is cut down
 # by RABBET_H over RABBET_W; a tongue on the lid fills the step. The outside
 # stays flush and the seam is hidden behind the step.
@@ -176,6 +180,9 @@ def layout(p):
     # Every printed feature must be at least two 0.4 mm lines wide.
     if p.RABBET_W - p.LID_FIT < 0.8 or p.WALL - p.RABBET_W < 0.8:
         raise ValueError("RABBET_W - LID_FIT and WALL - RABBET_W must be at least 0.8 mm")
+    if not 0 <= p.EDGE_R <= 1.2 or p.EDGE_R >= p.CORNER_R:
+        raise ValueError("EDGE_R must be 0..1.2 mm and smaller than CORNER_R: a larger "
+                         "rounding on a bed face overhangs past 45 degrees")
     if p.HOLD_BLOCK < 1.6 or p.HOLD_BLOCK + 0.2 > p.ESP_PARTS_MARGIN + p.FIT:
         raise ValueError("HOLD_BLOCK must be at least 1.6 mm and fit in the pad strip")
 
@@ -221,7 +228,9 @@ def layout(p):
         p=p,
         in_x=in_x,
         in_y=in_y,
-        cavity_r=max(p.CORNER_R - p.WALL, 0.0),
+        # Inside corners follow the outside, but no rounder than lets a board
+        # corner keep FIT from both walls (r <= FIT / (1 - 1/sqrt(2)) = 3.4 FIT).
+        cavity_r=min(max(p.CORNER_R - p.WALL, 0.0), 3.0 * p.FIT),
         board_x0=board_x0,
         board_x1=board_x1,
         board_y0=board_y0,
@@ -332,6 +341,8 @@ def build_base(L):
     p = L.p
     w = p.WALL
     base = box(-w, -w, 0, L.in_x + w, L.in_y + w, L.z_lid, p.CORNER_R)
+    if p.EDGE_R > 0:
+        base = base.faces("<Z").edges().fillet(p.EDGE_R)  # bed face
     base = base.cut(box(0, 0, p.FLOOR, L.in_x, L.in_y, L.z_lid + 1, L.cavity_r))
 
     # Ledges under both short edges of the board.
@@ -379,6 +390,8 @@ def build_lid(L):
     p = L.p
     w = p.WALL
     lid = box(-w, -w, L.z_lid, L.in_x + w, L.in_y + w, L.z_top, p.CORNER_R)
+    if p.EDGE_R > 0:
+        lid = lid.faces(">Z").edges().fillet(p.EDGE_R)  # outside face, on the bed when printed
 
     # Rabbet tongue: fills the base's step, LID_FIT clear of it on the outside
     # and underneath. Its inner face is flush with the cavity wall.
