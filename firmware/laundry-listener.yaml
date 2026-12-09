@@ -4,12 +4,12 @@
 # Wiring (ESP32-C3 SuperMini, one header row):
 #   INMP441 SCK -> GPIO4, WS -> GPIO3, SD -> GPIO1, L/R -> GND, VDD -> 3V3, GND -> GND
 #
-# First run: turn on the "Learn mode" switch, let each machine beep, read the
-# "learn: tone ... Hz, ... ms, gap ... ms" lines in the log, and put the values
-# into the washer_* and dryer_* substitutions below: min_duration about 0.7x
-# and max_duration about 1.3x the logged length plus 30 ms. Then turn learn
-# mode off. Or record the beep with a phone and run tools/beep_analyze.py on
-# the file; it prints ready-made values.
+# First run: turn on the "Learn mode" switch, let the washer beep, check the
+# "Learned signal" sensor and press "Save learned as Washer". Do the same for
+# the dryer, then turn learn mode off. The learned profiles live in flash and
+# replace the washer_* and dryer_* values below; "Forget learned ..." brings
+# those back. Or record the beep with a phone and run tools/beep_analyze.py on
+# the file; it prints values to paste below.
 
 substitutions:
   name: laundry-listener
@@ -28,14 +28,15 @@ substitutions:
   max_gap: 1500ms  # longest pause between two beeps of one signal
   cooldown: 10min  # ignore repeats of the same signal for this long
 
-  # Washer. Placeholder values: replace them with what learn mode reports.
+  # Washer. Placeholder values, used until a profile is learned on the device.
+  # Renaming a machine drops its learned profile.
   washer_name: Washer
   washer_frequency: 2700Hz
   washer_beeps: "3"
   washer_min_duration: 200ms
   washer_max_duration: 600ms
 
-  # Dryer. Placeholder values: replace them with what learn mode reports.
+  # Dryer. Placeholder values, used until a profile is learned on the device.
   dryer_name: Dryer
   dryer_frequency: 4000Hz
   dryer_beeps: "5"
@@ -124,6 +125,8 @@ beep_detector:
   microphone: mic
   min_level: ${min_level}
   tonality: ${tonality}
+  learned_signal:
+    name: Learned signal
   profiles:
     - name: ${washer_name}
       frequency: ${washer_frequency}
@@ -132,6 +135,8 @@ beep_detector:
       max_duration: ${washer_max_duration}
       max_gap: ${max_gap}
       cooldown: ${cooldown}
+      summary:
+        name: ${washer_name} profile
       on_detected:
         - event.trigger:
             id: washer_event
@@ -146,6 +151,8 @@ beep_detector:
       max_duration: ${dryer_max_duration}
       max_gap: ${max_gap}
       cooldown: ${cooldown}
+      summary:
+        name: ${dryer_name} profile
       on_detected:
         - event.trigger:
             id: dryer_event
@@ -175,6 +182,33 @@ switch:
       - lambda: id(detector).set_learn_mode(true);
     turn_off_action:
       - lambda: id(detector).set_learn_mode(false);
+
+# Learn mode: the last signal heard becomes the machine's profile, kept in flash.
+button:
+  - platform: template
+    name: Save learned as ${washer_name}
+    icon: mdi:content-save
+    entity_category: config
+    on_press:
+      - lambda: id(detector).save_learned("${washer_name}");
+  - platform: template
+    name: Save learned as ${dryer_name}
+    icon: mdi:content-save
+    entity_category: config
+    on_press:
+      - lambda: id(detector).save_learned("${dryer_name}");
+  - platform: template
+    name: Forget learned ${washer_name}
+    icon: mdi:restore
+    entity_category: config
+    on_press:
+      - lambda: id(detector).forget_learned("${washer_name}");
+  - platform: template
+    name: Forget learned ${dryer_name}
+    icon: mdi:restore
+    entity_category: config
+    on_press:
+      - lambda: id(detector).forget_learned("${dryer_name}");
 
 text_sensor:
   - platform: template

@@ -2,7 +2,7 @@
 
 from esphome import automation
 import esphome.codegen as cg
-from esphome.components import microphone
+from esphome.components import microphone, text_sensor
 import esphome.config_validation as cv
 from esphome.const import (
     CONF_FREQUENCY,
@@ -14,19 +14,21 @@ from esphome.const import (
     PLATFORM_ESP32,
 )
 
-AUTO_LOAD = ["audio"]
+AUTO_LOAD = ["audio", "text_sensor"]
 DEPENDENCIES = ["microphone"]
 CODEOWNERS = ["@hakanozdemir"]
 
 CONF_BEEPS = "beeps"
 CONF_COOLDOWN = "cooldown"
 CONF_FRAME_SIZE = "frame_size"
+CONF_LEARNED_SIGNAL = "learned_signal"
 CONF_MAX_GAP = "max_gap"
 CONF_MIN_DURATION = "min_duration"
 CONF_NOTES = "notes"
 CONF_ON_DETECTED = "on_detected"
 CONF_PROFILES = "profiles"
 CONF_RELEASE_FRAMES = "release_frames"
+CONF_SUMMARY = "summary"
 CONF_TONALITY = "tonality"
 
 SAMPLE_RATE = 16000
@@ -86,6 +88,10 @@ PROFILE_SCHEMA = cv.All(
             cv.Optional(CONF_MAX_GAP, default="1500ms"): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_COOLDOWN, default="10min"): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_ON_DETECTED): automation.validate_automation({}),
+            # The notes in use and whether they were learned on the device.
+            cv.Optional(CONF_SUMMARY): text_sensor.text_sensor_schema(
+                icon="mdi:music-note", entity_category="diagnostic"
+            ),
         }
     ),
     cv.has_exactly_one_key(CONF_FREQUENCY, CONF_NOTES),
@@ -93,6 +99,15 @@ PROFILE_SCHEMA = cv.All(
     cv.has_none_or_all_keys(CONF_FREQUENCY, CONF_MIN_DURATION, CONF_MAX_DURATION),
     _expand_shorthand,
 )
+
+
+def _validate_names(config):
+    """Learned profiles are stored under the profile's name."""
+    names = [p[CONF_NAME] for p in config[CONF_PROFILES]]
+    for name in names:
+        if names.count(name) > 1:
+            raise cv.Invalid(f"Profile name '{name}' is used twice; names must be unique")
+    return config
 
 
 def _validate_frequencies(config):
@@ -131,8 +146,13 @@ CONFIG_SCHEMA = cv.All(
             cv.Required(CONF_PROFILES): cv.All(
                 cv.ensure_list(PROFILE_SCHEMA), cv.Length(min=1)
             ),
+            # In learn mode: the last signal heard, as the profile it would become.
+            cv.Optional(CONF_LEARNED_SIGNAL): text_sensor.text_sensor_schema(
+                icon="mdi:ear-hearing", entity_category="diagnostic"
+            ),
         }
     ).extend(cv.COMPONENT_SCHEMA),
+    _validate_names,
     _validate_frequencies,
     cv.only_on([PLATFORM_ESP32]),
 )
@@ -157,6 +177,9 @@ async def to_code(config):
     cg.add(var.set_min_level(config[CONF_MIN_LEVEL]))
     cg.add(var.set_tonality(config[CONF_TONALITY]))
     cg.add(var.set_release_frames(config[CONF_RELEASE_FRAMES]))
+    if CONF_LEARNED_SIGNAL in config:
+        sens = await text_sensor.new_text_sensor(config[CONF_LEARNED_SIGNAL])
+        cg.add(var.set_learned_sensor(sens))
 
     for profile in config[CONF_PROFILES]:
         trigger = cg.new_Pvariable(profile[CONF_ID])
@@ -176,5 +199,8 @@ async def to_code(config):
                     note[CONF_MAX_DURATION].total_milliseconds,
                 )
             )
+        if CONF_SUMMARY in profile:
+            sens = await text_sensor.new_text_sensor(profile[CONF_SUMMARY])
+            cg.add(var.set_profile_sensor(sens))
         for conf in profile.get(CONF_ON_DETECTED, []):
             await automation.build_automation(trigger, [], conf)
