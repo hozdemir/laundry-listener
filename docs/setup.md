@@ -104,8 +104,8 @@ to share it, set these substitutions for each machine at the top of
 |---|---|
 | `washer_frequency` | The frequency, for example `2734Hz`. |
 | `washer_beeps` | How many beeps the signal has. |
-| `washer_min_duration` | About 0.7 × the beep length. |
-| `washer_max_duration` | About 1.3 × the beep length, plus 30 ms. |
+| `washer_min_duration` | About 0.5 × the beep length. |
+| `washer_max_duration` | About 2 × the beep length, plus 30 ms. |
 
 The dryer uses the same keys with `dryer_`. Flash again after you edit them.
 A learned profile wins over these values: press **Forget learned ...** to use

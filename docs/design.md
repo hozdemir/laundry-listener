@@ -173,8 +173,10 @@ The component keeps the tones of the current learn session. **Save learned as
 - Tones less than one bin apart get their mean frequency. If all tones share
   one frequency, every note gets one duration window that fits them all, like
   the `beeps` shorthand. A melody keeps one window per note.
-- The duration window runs from 0.7x the length minus 32 ms (at least 30 ms)
-  to 1.3x plus 32 ms. The 32 ms are two frames of slack for the frame-based
+- The duration window runs from 0.5x the length minus 32 ms (at least 30 ms)
+  to 2x plus 32 ms. It is wide on purpose: a ringing note stays above the
+  threshold longer in a room than in a clean recording, and the order of the
+  notes is what tells signals apart. The 32 ms are two frames of slack for the frame-based
   measurement.
 - `max_gap` becomes 1.5x the longest gap, if that is more than the YAML value.
 
