@@ -1,0 +1,571 @@
+#!/usr/bin/env python3
+"""Parametric 3D-printed case for the washing-machine beep detector.
+
+Holds an ESP32-C3 SuperMini and an INMP441 microphone module. Two printed
+parts: a base and a lid. Change the numbers in the PARAMETERS block, then run
+
+    .venv/bin/python cad/case.py
+
+It writes cad/out/*.step, cad/out/*.stl and docs/images/case-*.svg.
+Run cad/check_case.py afterwards to prove the parts still fit.
+
+All sizes are in millimetres. "measured" means taken from a datasheet or
+vendor drawing; "guess" means measure your own board and correct it.
+
+Coordinates: X runs along the SuperMini (USB-C end at X=0), Y across it
+(the wired pin row and the microphone are at +Y), Z up from the back face.
+X=0, Y=0 is the inside corner of the cavity at the USB-C end.
+"""
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from types import SimpleNamespace
+
+import cadquery as cq
+from OCP.BRepTools import BRepTools_WireExplorer
+from OCP.gp import gp_Ax3, gp_Dir, gp_Pnt, gp_Trsf
+from OCP.TopAbs import TopAbs_REVERSED
+
+# =============================================================================
+# PARAMETERS
+# =============================================================================
+
+# --- Boards: ESP32-C3 SuperMini ----------------------------------------------
+ESP_L = 22.52        # PCB length, USB-C end to far end. measured (vendor drawing)
+ESP_W = 18.0         # PCB width. measured (vendor drawing)
+ESP_T = 1.0          # PCB thickness. measured; some batches are 0.8
+ESP_PARTS_H = 2.5    # tallest part on top, USB-C excluded. guess
+ESP_PARTS_MARGIN = 2.5  # strip along each long edge with only pin pads. guess
+ESP_STANDOFF = 1.5   # gap under the PCB for solder joints. design choice
+ESP_LEDGE = 1.2      # width of the support ledges under both short edges. guess:
+#                      keep it clear of the USB-C shell solder legs underneath
+LED_X = 6.5          # blue LED (GPIO8) centre, from the USB-C edge. guess
+LED_Y = 4.5          # blue LED centre, from the long edge WITHOUT wires. guess
+
+# --- Boards: USB-C receptacle on the SuperMini -------------------------------
+USB_W = 9.0          # receptacle width. measured (standard top-mount part)
+USB_H = 3.2          # receptacle height above the PCB top. measured
+USB_L = 7.4          # receptacle length along the board. measured
+USB_OVERHANG = 0.6   # how far the receptacle sticks out past the PCB edge. guess (0.5-1)
+USB_Y_OFFSET = 0.0   # receptacle centre offset from the PCB centre line. guess
+
+# --- Boards: INMP441 microphone module ---------------------------------------
+MIC_SHAPE = "round"  # "round" or "square": the pocket fits both, this sets the proxy
+MIC_SIZE = 14.0      # diameter (round) or side (square). measured (vendor listings)
+MIC_T = 1.6          # PCB thickness. measured
+MIC_CORNER_R = 1.0   # corner radius of square modules. guess
+MIC_BACK_H = 1.2     # MEMS chip and solder joints on the back. guess
+
+# --- Clearances (per side) ----------------------------------------------------
+FIT = 0.25           # board to pocket
+LID_FIT = 0.2        # lid lip to base wall: the friction fit
+HOLD_FIT = 0.2       # gap between the lid's hold-down posts and the board
+TOP_GAP = 0.5        # minimum gap between the tallest board part and the lid lip
+
+# --- Walls --------------------------------------------------------------------
+WALL = 1.6           # side wall thickness (>= 1.6 = four 0.4 mm lines)
+FLOOR = 1.6          # base floor thickness
+LID_T = 1.6          # lid plate thickness
+CORNER_R = 2.0       # outside corner radius
+LIP_H = 2.5          # how far the lid lip reaches down into the base
+LIP_T = 1.2          # lid lip thickness
+SNAP = True          # snap bumps on the lip, grooves in the base
+SNAP_H = 0.3         # how far a snap bump sticks out of the lip
+SNAP_R = 0.8         # snap bump radius (half-round profile)
+SNAP_LEN = 8.0       # snap bump length
+HOLD_DOWN = True     # lid posts that press the board onto its ledges
+
+# --- USB-C cable --------------------------------------------------------------
+PLUG_W = 12.5        # cable plug overmold width. typical, measure your cable
+PLUG_H = 7.0         # cable plug overmold height. typical, measure your cable
+PLUG_FIT = 0.3       # clearance around the overmold
+
+# --- Microphone pocket (in the lid) -------------------------------------------
+PORT_D = 1.8         # sound port diameter
+PORT_CHAMFER = 1.0   # depth of the 45-degree funnel on the outside (0 = none)
+GASKET_T = 1.0       # foam gasket ring between module and lid (0 = none)
+GASKET_ID = 3.0      # gasket ring inner diameter
+MIC_RIM_T = 1.2      # wall of the pocket that locates the module
+MIC_RIBS = True      # crush ribs that hold the module in its pocket
+MIC_RIB_FIT = 0.05   # gap left by the ribs (printed holes shrink, so this grips)
+WIRE_GAP = 3.0       # space between the wired pin row and the mic pocket
+WIRE_SPACE = 2.0     # free height under the mic module for the wires
+
+# --- LED ------------------------------------------------------------------------
+LED_HOLE = True      # hole in the lid above the blue status LED
+LED_HOLE_D = 1.5
+
+# --- Mounting (the back face is always flat, ready for double-sided tape) -----
+SCREW = True         # M3 countersunk screw hole through the floor
+SCREW_D = 3.4        # clearance hole
+SCREW_HEAD_D = 6.4   # countersink top diameter (90 degrees)
+SCREW_BOSS_D = 8.0   # floor is thickened here, under the board
+MAGNETS = True       # two round magnet pockets, glue the magnets in from inside
+MAGNET_D = 10.0
+MAGNET_H = 3.0
+MAGNET_FIT = 0.15    # radial clearance
+MAGNET_SKIN = 0.6    # plastic between magnet and the back face
+MAGNET_WALL = 1.0    # wall around each magnet pocket
+
+# =============================================================================
+# Below this line you should not need to change anything.
+# =============================================================================
+
+HERE = Path(__file__).resolve().parent
+OUT_DIR = HERE / "out"
+IMG_DIR = HERE.parent / "docs" / "images"
+
+
+def params(**overrides):
+    """The PARAMETERS block as one object, with optional overrides."""
+    p = {k: v for k, v in globals().items() if k.isupper() and isinstance(v, (int, float, str))}
+    unknown = set(overrides) - set(p)
+    if unknown:
+        raise KeyError(f"unknown parameter(s): {sorted(unknown)}")
+    p.update(overrides)
+    return SimpleNamespace(**p)
+
+
+@dataclass(frozen=True)
+class Layout:
+    """Every position the parts and checks share, derived from the parameters."""
+
+    p: SimpleNamespace
+    in_x: float          # cavity size
+    in_y: float
+    cavity_r: float      # cavity corner radius
+    board_x0: float      # PCB footprint
+    board_x1: float
+    board_y0: float
+    board_y1: float
+    z_board: float       # PCB bottom
+    z_board_top: float
+    usb_front_x: float   # receptacle front face
+    usb_cy: float
+    usb_cz: float
+    open_y0: float       # USB-C opening in the end wall
+    open_y1: float
+    open_z0: float
+    open_z1: float
+    mic_cx: float
+    mic_cy: float
+    pocket: float        # pocket side length
+    z_mic_front: float
+    z_mic_back: float
+    z_lid: float         # top of the base walls = underside of the lid plate
+    z_top: float         # outside top of the lid
+    z_snap: float
+    magnet_xs: tuple
+    z_plinth: float      # top of the magnet plinth
+
+    @property
+    def led_xy(self):
+        return (self.board_x0 + self.p.LED_X, self.board_y0 + self.p.LED_Y)
+
+
+def layout(p):
+    if p.MIC_SHAPE not in ("round", "square"):
+        raise ValueError("MIC_SHAPE must be 'round' or 'square'")
+    if p.WALL < 1.2 or p.FLOOR < 1.2 or p.LID_T < 1.2:
+        raise ValueError("WALL, FLOOR and LID_T must be at least 1.2 mm")
+
+    usb_front_x = p.FIT
+    board_x0 = usb_front_x + p.USB_OVERHANG
+    board_x1 = board_x0 + p.ESP_L
+    board_y0 = p.FIT
+    board_y1 = board_y0 + p.ESP_W
+    z_board = p.FLOOR + p.ESP_STANDOFF
+    z_board_top = z_board + p.ESP_T
+
+    usb_cy = (board_y0 + board_y1) / 2 + p.USB_Y_OFFSET
+    usb_cz = z_board_top + p.USB_H / 2
+    open_w = p.PLUG_W + 2 * p.PLUG_FIT
+    open_h = p.PLUG_H + 2 * p.PLUG_FIT
+
+    pocket = p.MIC_SIZE + 2 * p.FIT
+    rim_y0 = board_y1 + p.WIRE_GAP
+    mic_cy = rim_y0 + p.MIC_RIM_T + pocket / 2
+    # The lid lip forms the far side of the mic pocket.
+    in_y = mic_cy + pocket / 2 + p.LIP_T + p.LID_FIT
+    in_x = max(board_x1 + p.FIT, pocket + 2 * (p.MIC_RIM_T + p.LIP_T + p.LID_FIT))
+    mic_cx = in_x / 2
+
+    magnet_xs = ()
+    z_plinth = p.FLOOR
+    if p.MAGNETS:
+        pitch = p.MAGNET_D + 2 * p.MAGNET_FIT + p.MAGNET_WALL
+        magnet_xs = (in_x / 2 - pitch / 2, in_x / 2 + pitch / 2)
+        r = p.MAGNET_D / 2 + p.MAGNET_FIT
+        if magnet_xs[0] - r < 0 or mic_cy + r > in_y:
+            raise ValueError("magnets do not fit under the microphone; make them smaller")
+        z_plinth = max(p.FLOOR, p.MAGNET_SKIN + p.MAGNET_H + 0.2)
+
+    parts_top = z_board_top + max(p.USB_H, p.ESP_PARTS_H)
+    z_lid = max(
+        parts_top + p.TOP_GAP,                              # clear of the USB-C shell
+        z_board_top + p.ESP_PARTS_H + p.TOP_GAP + p.LIP_H,  # lip clears the parts
+        usb_cz + open_h / 2,                                # plug opening fits under the lid
+        z_plinth + p.WIRE_SPACE + p.MIC_BACK_H + p.MIC_T + p.GASKET_T,
+    )
+    z_mic_front = z_lid - p.GASKET_T
+    return Layout(
+        p=p,
+        in_x=in_x,
+        in_y=in_y,
+        cavity_r=max(p.CORNER_R - p.WALL, 0.0),
+        board_x0=board_x0,
+        board_x1=board_x1,
+        board_y0=board_y0,
+        board_y1=board_y1,
+        z_board=z_board,
+        z_board_top=z_board_top,
+        usb_front_x=usb_front_x,
+        usb_cy=usb_cy,
+        usb_cz=usb_cz,
+        open_y0=usb_cy - open_w / 2,
+        open_y1=usb_cy + open_w / 2,
+        open_z0=usb_cz - open_h / 2,
+        open_z1=usb_cz + open_h / 2,
+        mic_cx=mic_cx,
+        mic_cy=mic_cy,
+        pocket=pocket,
+        z_mic_front=z_mic_front,
+        z_mic_back=z_mic_front - p.MIC_T,
+        z_lid=z_lid,
+        z_top=z_lid + p.LID_T,
+        z_snap=z_lid - p.LIP_H / 2,
+        magnet_xs=magnet_xs,
+        z_plinth=z_plinth,
+    )
+
+
+# --- Shape helpers ------------------------------------------------------------
+
+
+def box(x0, y0, z0, x1, y1, z1, r=0.0):
+    """Axis-aligned box from corner to corner, vertical edges rounded by r."""
+    s = cq.Workplane("XY").box(x1 - x0, y1 - y0, z1 - z0, centered=False).translate((x0, y0, z0))
+    return s.edges("|Z").fillet(r) if r > 0 else s
+
+
+def cbox(cx, cy, z0, w, d, z1, r=0.0):
+    """Box centred on (cx, cy) in plan."""
+    return box(cx - w / 2, cy - d / 2, z0, cx + w / 2, cy + d / 2, z1, r)
+
+
+def cyl(cx, cy, z0, d, h):
+    """Vertical cylinder standing on z0."""
+    return cq.Workplane("XY").circle(d / 2).extrude(h).translate((cx, cy, z0))
+
+
+def xcyl(x0, cy, cz, r, length):
+    """Cylinder along X starting at x0."""
+    return cq.Workplane("YZ").circle(r).extrude(length).translate((x0, cy, cz))
+
+
+def cone(cx, cy, z_wide, d_wide, d_narrow, depth):
+    """Cone from d_wide at z_wide down to d_narrow at z_wide - depth."""
+    s = cq.Solid.makeCone(d_wide / 2, d_narrow / 2, depth, cq.Vector(cx, cy, z_wide), cq.Vector(0, 0, -1))
+    return cq.Workplane("XY").add(s)
+
+
+# --- Board proxies (for the assembly and the fit checks) ----------------------
+
+
+def esp32_proxy(L):
+    p = L.p
+    pcb = box(L.board_x0, L.board_y0, L.z_board, L.board_x1, L.board_y1, L.z_board_top)
+    usb = box(L.usb_front_x, L.usb_cy - p.USB_W / 2, L.z_board_top,
+              L.usb_front_x + p.USB_L, L.usb_cy + p.USB_W / 2, L.z_board_top + p.USB_H)
+    parts = box(L.board_x0, L.board_y0 + p.ESP_PARTS_MARGIN, L.z_board_top,
+                L.board_x1, L.board_y1 - p.ESP_PARTS_MARGIN, L.z_board_top + p.ESP_PARTS_H)
+    return pcb.union(usb).union(parts)
+
+
+def mic_proxy(L):
+    p = L.p
+    if p.MIC_SHAPE == "round":
+        pcb = cyl(L.mic_cx, L.mic_cy, L.z_mic_back, p.MIC_SIZE, p.MIC_T)
+    else:
+        pcb = cbox(L.mic_cx, L.mic_cy, L.z_mic_back, p.MIC_SIZE, p.MIC_SIZE, L.z_mic_front, p.MIC_CORNER_R)
+    back = cbox(L.mic_cx, L.mic_cy, L.z_mic_back - p.MIC_BACK_H, 6.0, 6.0, L.z_mic_back)
+    hole = cyl(L.mic_cx, L.mic_cy, L.z_mic_back - 0.01, 1.0, p.MIC_T + 0.02)  # PCB sound hole
+    return pcb.union(back).cut(hole)
+
+
+def gasket_proxy(L):
+    p = L.p
+    if p.GASKET_T <= 0:
+        return None
+    od = p.MIC_SIZE - 2.0
+    return cyl(L.mic_cx, L.mic_cy, L.z_mic_front, od, p.GASKET_T).cut(
+        cyl(L.mic_cx, L.mic_cy, L.z_mic_front - 1, p.GASKET_ID, p.GASKET_T + 2))
+
+
+def magnet_proxies(L):
+    p = L.p
+    return [cyl(x, L.mic_cy, p.MAGNET_SKIN, p.MAGNET_D, p.MAGNET_H) for x in L.magnet_xs]
+
+
+# --- Printed parts ------------------------------------------------------------
+
+
+def usb_opening(L):
+    """The plug path through the end wall, up to the receptacle face."""
+    p = L.p
+    # Under 1 mm of wall above the opening would be a fragile sliver: open it
+    # to the top instead and let the lid plate close it.
+    z1 = L.open_z1 if L.z_lid - L.open_z1 >= 1.0 else L.z_lid + 1
+    return box(-p.WALL - 1, L.open_y0, L.open_z0, L.usb_front_x, L.open_y1, z1)
+
+
+def build_base(L):
+    p = L.p
+    w = p.WALL
+    base = box(-w, -w, 0, L.in_x + w, L.in_y + w, L.z_lid, p.CORNER_R)
+    base = base.cut(box(0, 0, p.FLOOR, L.in_x, L.in_y, L.z_lid + 1, L.cavity_r))
+
+    # Ledges under both short edges of the board.
+    base = base.union(box(0, 0, p.FLOOR - 0.01, L.board_x0 + p.ESP_LEDGE, L.board_y1, L.z_board))
+    base = base.union(box(L.board_x1 - p.ESP_LEDGE, 0, p.FLOOR - 0.01, L.in_x, L.board_y1, L.z_board))
+    # Two posts on the wired side keep the board from sliding toward the mic.
+    for x0 in (L.board_x0 + 0.3, L.board_x1 - 1.5):
+        base = base.union(box(x0, L.board_y1 + p.FIT, p.FLOOR - 0.01,
+                              x0 + 1.2, L.board_y1 + p.FIT + 1.2, L.z_board_top + 1.0))
+
+    if p.MAGNETS:
+        # One slab under the mic end of the case holds both magnet pockets.
+        r_boss = p.MAGNET_D / 2 + p.MAGNET_FIT + p.MAGNET_WALL
+        base = base.union(box(0, L.mic_cy - r_boss, p.FLOOR - 0.01, L.in_x, L.in_y, L.z_plinth))
+        for x in L.magnet_xs:
+            base = base.cut(cyl(x, L.mic_cy, p.MAGNET_SKIN, p.MAGNET_D + 2 * p.MAGNET_FIT, L.z_plinth))
+
+    if p.SCREW:
+        sx = (L.board_x0 + L.board_x1) / 2
+        sy = (L.board_y0 + L.board_y1) / 2
+        z_boss = L.z_board - 0.5  # half a millimetre under the PCB
+        base = base.union(cyl(sx, sy, p.FLOOR - 0.01, p.SCREW_BOSS_D, z_boss - p.FLOOR + 0.01))
+        base = base.cut(cyl(sx, sy, -1, p.SCREW_D, z_boss + 2))
+        csk = (p.SCREW_HEAD_D - p.SCREW_D) / 2
+        base = base.cut(cone(sx, sy, z_boss, p.SCREW_HEAD_D, p.SCREW_D, csk))
+
+    base = base.cut(usb_opening(L))
+
+    if p.SNAP:
+        for y_face, sign in ((0.0, -1), (L.in_y, 1)):
+            # Groove axis sits where the lid's bump axis sits; radius adds LID_FIT.
+            axis_y = y_face - sign * (p.LID_FIT + p.SNAP_R - p.SNAP_H)
+            base = base.cut(xcyl(L.in_x / 2 - p.SNAP_LEN / 2 - p.LID_FIT, axis_y, L.z_snap,
+                                 p.SNAP_R + p.LID_FIT, p.SNAP_LEN + 2 * p.LID_FIT))
+    return base
+
+
+def build_lid(L):
+    p = L.p
+    w = p.WALL
+    lid = box(-w, -w, L.z_lid, L.in_x + w, L.in_y + w, L.z_top, p.CORNER_R)
+
+    # Friction lip.
+    f, t = p.LID_FIT, p.LIP_T
+    r_out = max(L.cavity_r - f, 0.0)
+    lip = box(f, f, L.z_lid - p.LIP_H, L.in_x - f, L.in_y - f, L.z_lid + 0.01, r_out)
+    lip = lip.cut(box(f + t, f + t, L.z_lid - p.LIP_H - 1, L.in_x - f - t, L.in_y - f - t, L.z_lid + 1))
+    lid = lid.union(lip)
+
+    if p.SNAP:
+        for y_face, sign in ((f, -1), (L.in_y - f, 1)):
+            axis_y = y_face - sign * (p.SNAP_R - p.SNAP_H)
+            bump = xcyl(L.in_x / 2 - p.SNAP_LEN / 2, axis_y, L.z_snap, p.SNAP_R, p.SNAP_LEN)
+            outside = box(L.in_x / 2 - p.SNAP_LEN, y_face if sign > 0 else y_face - 2, L.z_snap - 2,
+                          L.in_x / 2 + p.SNAP_LEN, y_face + 2 if sign > 0 else y_face, L.z_snap + 2)
+            lid = lid.union(bump.intersect(outside))
+
+    # Mic pocket: a rim that locates the module, open toward the board.
+    pr = p.MIC_CORNER_R + p.FIT
+    rim = cbox(L.mic_cx, L.mic_cy, L.z_mic_back, L.pocket + 2 * p.MIC_RIM_T,
+               L.pocket + 2 * p.MIC_RIM_T, L.z_lid + 0.01, pr + p.MIC_RIM_T)
+    lid = lid.union(rim.intersect(box(f, f, 0, L.in_x - f, L.in_y - f, L.z_top)))
+    lid = lid.cut(cbox(L.mic_cx, L.mic_cy, L.z_mic_back - 1, L.pocket, L.pocket, L.z_lid, pr))
+    if p.MIC_RIBS:
+        rib_r = 0.6
+        reach = p.MIC_SIZE / 2 + p.MIC_RIB_FIT + rib_r  # rib axis distance from the mic centre
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            lid = lid.union(cyl(L.mic_cx + dx * reach, L.mic_cy + dy * reach, L.z_mic_back,
+                                2 * rib_r, p.MIC_T).intersect(
+                cbox(L.mic_cx, L.mic_cy, 0, L.pocket + 0.01, L.pocket + 0.01, L.z_top)))
+
+    # Hold-down posts: two over the far corners of the PCB, one pad over the USB-C shell.
+    if p.HOLD_DOWN:
+        z0 = L.z_board_top + p.HOLD_FIT
+        for y0 in (L.board_y0 + 0.3, L.board_y1 - 1.3):
+            lid = lid.union(box(L.board_x1 - 1.25, y0, z0, L.board_x1 - 0.25, y0 + 1.0, L.z_lid + 0.01))
+        lid = lid.union(cbox(L.usb_front_x + 3.5, L.usb_cy, L.z_board_top + p.USB_H + p.HOLD_FIT,
+                             3.0, 5.0, L.z_lid + 0.01))
+
+    # Sound port with an outside funnel.
+    lid = lid.cut(cyl(L.mic_cx, L.mic_cy, L.z_lid - 1, p.PORT_D, p.LID_T + 2))
+    if p.PORT_CHAMFER > 0:
+        lid = lid.cut(cone(L.mic_cx, L.mic_cy, L.z_top + 0.01,
+                           p.PORT_D + 2 * (p.PORT_CHAMFER + 0.01), p.PORT_D, p.PORT_CHAMFER + 0.01))
+
+    if p.LED_HOLE:
+        lx, ly = L.led_xy
+        lid = lid.cut(cyl(lx, ly, L.z_board_top, p.LED_HOLE_D, L.z_top))
+
+    # Clear the lip where the USB-C receptacle sits against the end wall.
+    lid = lid.cut(box(-1, L.open_y0, L.z_lid - p.LIP_H - 1, f + t + 0.5, L.open_y1, L.z_lid))
+    return lid
+
+
+def build(**overrides):
+    """Build everything. Returns (layout, parts) where parts maps name -> Workplane or None."""
+    L = layout(params(**overrides))
+    magnets = magnet_proxies(L)
+    parts = {
+        "base": build_base(L),
+        "lid": build_lid(L),
+        "esp32": esp32_proxy(L),
+        "mic": mic_proxy(L),
+        "gasket": gasket_proxy(L),
+    }
+    for i, m in enumerate(magnets):
+        parts[f"magnet{i + 1}"] = m
+    return L, parts
+
+
+# --- Export -------------------------------------------------------------------
+
+COLORS = {
+    "base": (0.85, 0.85, 0.88),
+    "lid": (0.55, 0.75, 0.95),
+    "esp32": (0.10, 0.25, 0.60),
+    "mic": (0.15, 0.50, 0.20),
+    "gasket": (0.20, 0.20, 0.20),
+    "magnet": (0.60, 0.60, 0.60),
+}
+
+
+def lid_print_ready(lid, L):
+    """Lid flipped so its outside face is on the print bed."""
+    return lid.rotate((0, 0, 0), (1, 0, 0), 180).translate((0, 0, L.z_top))
+
+
+def assembly(parts):
+    a = cq.Assembly(name="case")
+    for name, wp in parts.items():
+        if wp is not None:
+            color = COLORS["magnet" if name.startswith("magnet") else name]
+            a.add(wp, name=name, color=cq.Color(*color))
+    return a
+
+
+def svg(shapes, path, eye):
+    """Line drawing seen from direction `eye`, with world Z pointing up on the page."""
+    d = cq.Vector(*eye).normalized()
+    right = cq.Vector(0, 0, 1).cross(d)
+    right = right.normalized() if right.Length > 1e-9 else cq.Vector(1, 0, 0)
+    # Re-express the model in a frame whose Z is the eye direction and X is
+    # horizontal; getSVG then draws that X to the right and world Z up.
+    t = gp_Trsf()
+    t.SetTransformation(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(d.x, d.y, d.z), gp_Dir(right.x, right.y, right.z)))
+    solids = [(s.val() if isinstance(s, cq.Workplane) else s).moved(cq.Location(t)) for s in shapes]
+    cq.exporters.export(cq.Compound.makeCompound(solids), str(path), exportType="SVG", opt={
+        "width": 640, "height": None, "marginLeft": 10, "marginTop": 10,
+        "projectionDir": (0, 0, 1), "showAxes": False, "showHidden": False,
+        "strokeWidth": -1, "strokeColor": (30, 30, 30),
+    })
+
+
+def export_images(L, parts):
+    IMG_DIR.mkdir(parents=True, exist_ok=True)
+    solids = [wp for wp in parts.values() if wp is not None]
+    svg(solids, IMG_DIR / "case-iso.svg", (-1, -1.3, 1.0))
+
+    lift = {"esp32": 9.0, "mic": 22.0, "gasket": 26.0, "lid": 32.0}
+    exploded = [wp.translate((0, 0, lift.get(n, 0.0))) for n, wp in parts.items() if wp is not None]
+    svg(exploded, IMG_DIR / "case-exploded.svg", (-1, -1.3, 0.8))
+
+    top = [wp for n, wp in parts.items() if wp is not None and n != "lid"]
+    svg(top, IMG_DIR / "case-top.svg", (0, 0, 1))
+    svg([lid_print_ready(parts["lid"], L)], IMG_DIR / "case-lid-inside.svg", (-0.6, -1.0, 1.4))
+
+    # Cross-sections through the sound port, across and along the case.
+    section_svg(parts, IMG_DIR / "case-section.svg", "x", L.mic_cx)
+    section_svg(parts, IMG_DIR / "case-section-mic.svg", "y", L.mic_cy)
+
+
+def wire_points(wire):
+    """Points along a wire, in order, following each edge's orientation."""
+    pts = []
+    exp = BRepTools_WireExplorer(wire.wrapped)
+    while exp.More():
+        edge = cq.Edge(exp.Current())
+        n = 2 if edge.geomType() == "LINE" else 24
+        ps = edge.positions([i / (n - 1) for i in range(n)])
+        if exp.Current().Orientation() == TopAbs_REVERSED:
+            ps = ps[::-1]
+        pts.extend(ps[:-1])
+        exp.Next()
+    return pts
+
+
+def section_svg(parts, path, axis, at, scale=24.0):
+    """Filled cross-section of every part on the plane axis=at (axis 'x' or 'y')."""
+    normal = (1, 0, 0) if axis == "x" else (0, 1, 0)
+    origin = (at, 0, 0) if axis == "x" else (0, at, 0)
+    plane = cq.Face.makePlane(500, 500, basePnt=origin, dir=normal)
+    u = (lambda v: v.y) if axis == "x" else (lambda v: v.x)  # horizontal on the page
+    paths, us, zs = [], [], []
+    for name, wp in parts.items():
+        if wp is None:
+            continue
+        r, g, b = (int(255 * c) for c in COLORS["magnet" if name.startswith("magnet") else name])
+        for face in wp.val().intersect(plane).Faces():
+            loops = [wire_points(w) for w in [face.outerWire()] + face.innerWires()]
+            for loop in loops:
+                us += [u(v) for v in loop]
+                zs += [v.z for v in loop]
+            paths.append((loops, f"rgb({r},{g},{b})"))
+    m = 1.0
+    u0, z1 = min(us) - m, max(zs) + m
+    w, h = (max(us) - min(us) + 2 * m) * scale, (max(zs) - min(zs) + 2 * m) * scale
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w:.0f}" height="{h:.0f}" '
+           f'viewBox="0 0 {w:.1f} {h:.1f}">', f'<rect width="{w:.1f}" height="{h:.1f}" fill="white"/>']
+    for loops, color in paths:
+        d = " ".join("M " + " L ".join(f"{(u(v) - u0) * scale:.2f},{(z1 - v.z) * scale:.2f}" for v in loop) + " Z"
+                     for loop in loops)
+        out.append(f'<path d="{d}" fill="{color}" fill-rule="evenodd" stroke="#222" stroke-width="0.8"/>')
+    out.append("</svg>")
+    Path(path).write_text("\n".join(out) + "\n")
+
+
+def pin_step_timestamp(path):
+    """Fix the export time in a STEP header so unchanged parts give unchanged files."""
+    text = Path(path).read_text()
+    Path(path).write_text(re.sub(r"(FILE_NAME\('[^']*',)'[^']*'", r"\1'2000-01-01T00:00:00'", text, count=1))
+
+
+def export_all():
+    L, parts = build()
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    base, lid = parts["base"], parts["lid"]
+    cq.exporters.export(base, str(OUT_DIR / "case_base.step"), exportType="STEP")
+    cq.exporters.export(lid, str(OUT_DIR / "case_lid.step"), exportType="STEP")
+    cq.exporters.export(base, str(OUT_DIR / "case_base.stl"), exportType="STL",
+                        tolerance=0.01, angularTolerance=0.1)
+    cq.exporters.export(lid_print_ready(lid, L), str(OUT_DIR / "case_lid.stl"), exportType="STL",
+                        tolerance=0.01, angularTolerance=0.1)
+    assembly(parts).export(str(OUT_DIR / "case_assembly.step"), exportType="STEP")
+    for name in ("case_base.step", "case_lid.step", "case_assembly.step"):
+        pin_step_timestamp(OUT_DIR / name)
+    export_images(L, parts)
+
+    bb = base.union(lid).val().BoundingBox()
+    print(f"outer size: {bb.xlen:.2f} x {bb.ylen:.2f} x {bb.zlen:.2f} mm (X x Y x Z)")
+    print(f"wrote {OUT_DIR} and {IMG_DIR}/case-*.svg")
+    return L, parts
+
+
+if __name__ == "__main__":
+    export_all()
