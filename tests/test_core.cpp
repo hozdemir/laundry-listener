@@ -293,6 +293,59 @@ void learned_gapless_chime_detected() {
   }
 }
 
+// A chime modelled on a real washer recording: a warbling first note with
+// overtones and a side component that win some frames (twice the overtone
+// is far louder than the fundamental), then, with no pause, a
+// loud second note that drops 20 dB after 110 ms and rings out. A faint room
+// tone follows. Learn mode must find two notes, and the profile must detect
+// the chime but not a lone beep at the second note's pitch.
+Audio washer_chime(uint32_t seed) {
+  Audio a;
+  a.silence(500);
+  const size_t n1 = static_cast<size_t>(0.25 * FS);
+  for (size_t i = 0; i < n1; i++) {
+    const double t = i / FS;
+    // Twice, for 24 ms, the fundamental drops 14 dB below the overtone, as in
+    // the recording: no longer than detection bridges, but the overtone wins.
+    const bool overtone_only = (t >= 0.06 && t < 0.084) || (t >= 0.16 && t < 0.184);
+    if (overtone_only) {
+      a.x.push_back(static_cast<float>(0.05 * (0.09 * std::sin(2.0 * PI * 1860.0 * t) + 0.45 * std::sin(2.0 * PI * 3720.0 * t))));
+      continue;
+    }
+    const double am = 0.55 + 0.45 * std::sin(2.0 * PI * 30.0 * t);  // dips to -20 dB
+    const double side = 0.55 - 0.45 * std::sin(2.0 * PI * 30.0 * t);
+    a.x.push_back(static_cast<float>(0.05 * am * (std::sin(2.0 * PI * 1860.0 * t) + 0.45 * std::sin(2.0 * PI * 3720.0 * t) +
+                                                  0.28 * std::sin(2.0 * PI * 5580.0 * t)) +
+                                     0.016 * side * std::sin(2.0 * PI * 2240.0 * t)));
+  }
+  const size_t n2 = static_cast<size_t>(0.45 * FS);
+  for (size_t i = 0; i < n2; i++) {
+    const double t = i / FS;
+    const double env = t < 0.11 ? 0.12 : 0.012 * std::exp(-(t - 0.11) / 0.12);
+    a.x.push_back(static_cast<float>(env * (std::sin(2.0 * PI * 2485.0 * t) + 0.05 * std::sin(2.0 * PI * 4970.0 * t))));
+  }
+  a.silence(80).tone(800, 100, 0.002).silence(2000);
+  return a.add_white_noise(0.0005, seed);
+}
+
+void learned_warbling_chime_detected() {
+  const Audio a = washer_chime(11);
+  const Result r = run({}, a, /*learn=*/true);
+  beep::Profile p;
+  CHECK(beep::profile_from_tones(r.learned, beeps_profile("Washer", 1000, 1, 10, 20), beep::DetectorConfig{}, &p).empty());
+  CHECK(p.notes.size() == 2);
+  if (p.notes.size() == 2) {
+    CHECK(std::fabs(p.notes[0].freq_hz - 1860.0f) <= 15.0f);
+    CHECK(std::fabs(p.notes[1].freq_hz - 2485.0f) <= 15.0f);
+  }
+  std::printf("  warbling chime: %s\n", beep::describe(p).c_str());
+  CHECK(run({p}, a).fired == Fired{0});
+  CHECK(run({p}, washer_chime(12)).fired == Fired{0});
+  Audio lone;
+  lone.silence(500).tone(2485, 110, 0.12).silence(2000);
+  CHECK(run({p}, lone).fired.empty());
+}
+
 void learned_profile_rejects_bad_input() {
   const beep::DetectorConfig cfg;
   const beep::Profile base = beeps_profile("Washer", 1000, 1, 10, 20);
@@ -302,14 +355,19 @@ void learned_profile_rejects_bad_input() {
 
   std::vector<beep::LearnedTone> many;
   for (uint32_t i = 0; i <= beep::MAX_LEARNED_NOTES; i++)
-    many.push_back({2700.0f, i * 600, 300, i == 0 ? 0u : 300u});
+    many.push_back({2700.0f, i * 600, 300, i == 0 ? 0u : 300u, -20.0f});
   CHECK(!beep::profile_from_tones(many, base, cfg, &p).empty());
-  // The same tones after a long pause: only the last signal counts.
-  many[many.size() - 3].gap_ms = 5000;
+  // The last three after a long pause: only the last signal counts.
+  for (size_t i = many.size() - 3; i < many.size(); i++)
+    many[i].start_ms += 5000;
   CHECK(beep::profile_from_tones(many, base, cfg, &p).empty());
   CHECK(p.notes.size() == 3);
+  // A faint tone after the signal is dropped, not taken as the last signal.
+  many.push_back({800.0f, many.back().start_ms + 3000, 50, 0, -45.0f});
+  CHECK(beep::profile_from_tones(many, base, cfg, &p).empty());
+  CHECK(p.notes.size() == 3 && p.notes[0].freq_hz == 2700.0f);
 
-  CHECK(!beep::profile_from_tones({{150.0f, 0, 300, 0}}, base, cfg, &p).empty());
+  CHECK(!beep::profile_from_tones({{150.0f, 0, 300, 0, -20.0f}}, base, cfg, &p).empty());
 }
 
 void check_profiles_finds_conflicts() {
@@ -341,6 +399,7 @@ const Test TESTS[] = {
     {"learned_beeps_profile_detects_signal", learned_beeps_profile_detects_signal},
     {"learned_melody_profile_keeps_order", learned_melody_profile_keeps_order},
     {"learned_gapless_chime_detected", learned_gapless_chime_detected},
+    {"learned_warbling_chime_detected", learned_warbling_chime_detected},
     {"learned_profile_rejects_bad_input", learned_profile_rejects_bad_input},
     {"check_profiles_finds_conflicts", check_profiles_finds_conflicts},
 };

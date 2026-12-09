@@ -220,7 +220,8 @@ void BeepDetector::build_detector_() {
     this->triggers_[i]->trigger();
   });
   this->detector_->on_learn([this](const beep::LearnedTone &t) {
-    ESP_LOGI(TAG, "learn: tone %.0f Hz, %" PRIu32 " ms, gap %" PRIu32 " ms", t.freq_hz, t.duration_ms, t.gap_ms);
+    ESP_LOGI(TAG, "learn: tone %.0f Hz, %" PRIu32 " ms, gap %" PRIu32 " ms, %.0f dB", t.freq_hz, t.duration_ms,
+             t.gap_ms, t.level_db);
     if (this->heard_.size() == MAX_HEARD)
       this->heard_.erase(this->heard_.begin());
     this->heard_.push_back(t);

@@ -35,6 +35,7 @@ struct LearnedTone {  // one tone heard in learn mode
   uint32_t start_ms;
   uint32_t duration_ms;
   uint32_t gap_ms;  // since the previous learned tone ended, 0 for the first
+  float level_db;   // loudest frame, dB relative to a full-scale sine
 };
 
 struct DetectorConfig {
@@ -56,7 +57,9 @@ float bin_hz(const DetectorConfig &cfg);
 
 // Builds a profile from the tones heard in learn mode, with the same rules as
 // tools/beep_analyze.py. Only the last signal counts: the tones after the last
-// pause longer than base.max_gap_ms. Name and cooldown come from `base`.
+// pause longer than base.max_gap_ms. Tones more than 20 dB below the loudest
+// one are dropped first, so faint room sounds do not end up in the profile.
+// Name and cooldown come from `base`.
 // Returns an empty string on success, else why no profile could be built.
 std::string profile_from_tones(const std::vector<LearnedTone> &tones, const Profile &base,
                                const DetectorConfig &cfg, Profile *out);
@@ -134,57 +137,50 @@ class PatternMatcher {
   uint32_t fired_ms_{0};      // valid in Cooldown
 };
 
-// Learn mode: frequency from the spacing of upward zero crossings.
-// Cost per sample: a compare and a few integer adds.
-class ZeroCrossingLearner {
+// Learn mode: frequency from the spectrum. A bank of Goertzel filters, one per
+// bin from MIN_FREQUENCY to max_frequency(), gives each frame's spectrum. The
+// strongest bin, refined between bins by parabolic interpolation, is the
+// frame's tone if it holds enough of the frame's power. A tone goes on while
+// its own frequency keeps that share, so harmonics or a second component that
+// briefly win a frame do not split it. Once on, a tone goes on by detection's
+// own test and release, so learned lengths match what detection measures.
+// Edge frames are trimmed by how much of them the tone fills. Cost per sample: one Goertzel step per bin (about 120), so learn
+// mode uses roughly 10% of the ESP32-C3; detection alone stays under 1%.
+class SpectralLearner {
  public:
+  explicit SpectralLearner(const DetectorConfig &cfg);
   void reset();
-  void push(int32_t x, uint32_t sample_index) {
-    this->sum_x_ += x;
-    const int32_t v = x - this->dc_;
-    if (v < -this->hysteresis_) {
-      this->armed_ = true;
-    } else if (this->armed_ && v >= this->hysteresis_) {
-      this->armed_ = false;
-      if (this->have_last_) {
-        const uint32_t d = sample_index - this->last_cross_;
-        if (this->n_ == 0)
-          this->frame_first_cross_ = this->last_cross_;
-        this->n_ += 1;
-        this->sum_ += d;
-        this->sum_sq_ += static_cast<uint64_t>(d) * d;
-      }
-      this->last_cross_ = sample_index;
-      this->have_last_ = true;
-    }
+  void push(int32_t xw) {
+    for (ToneTracker &t : this->bank_)
+      t.push(xw);
   }
   // Called once per frame. Returns true and fills `out` when a tone ended.
-  bool end_frame(bool loud, float rms, uint32_t frame, const DetectorConfig &cfg, LearnedTone *out);
+  bool end_frame(bool loud, uint32_t frame, const DetectorConfig &cfg, LearnedTone *out);
 
  private:
+  float local_power_(size_t i) const;
+  bool tonal_(size_t i) const;
+  float freq_(size_t i) const;
   bool finish_(const ToneGate::Span &span, const DetectorConfig &cfg, LearnedTone *out);
 
-  // per sample
-  int32_t dc_{0};
-  int32_t hysteresis_{0};
-  int64_t sum_x_{0};
-  bool armed_{false};
-  bool have_last_{false};
-  uint32_t last_cross_{0};
-  // per frame: intervals that ended in this frame
-  uint32_t frame_first_cross_{0};  // where the first of them started
-  uint32_t n_{0};
-  uint32_t sum_{0};
-  uint64_t sum_sq_{0};
-  // per tone: timing comes from crossing positions, not frame edges
+  std::vector<ToneTracker> bank_;
+  std::vector<float> power_;
+  float first_bin_;     // bin number of bank_[0]
+  size_t first_peak_;  // first bank index at or above MIN_FREQUENCY
+  float bin_hz_;
+  float full_scale_;  // local power of a full-scale sine
+  float power_sum_{0.0f};
+  // per tone
   ToneGate gate_;
-  uint32_t tone_first_cross_{0};
-  uint32_t tone_last_cross_{0};
-  uint64_t tone_n_{0};
-  uint64_t tone_sum_{0};
+  double weight_sum_{0.0};
+  double freq_sum_{0.0};
+  float first_power_{0.0f};  // the tone's power in its first, last and loudest frame
+  float last_power_{0.0f};
+  float max_power_{0.0f};
+  uint32_t clear_frames_{0};  // frames where the tone was a clear peak
   // across tones
   bool have_prev_end_{false};
-  uint32_t prev_end_sample_{0};
+  float prev_end_ms_{0.0f};
 };
 
 class Detector {
@@ -218,17 +214,15 @@ class Detector {
   std::vector<ToneTracker> trackers_;
   std::vector<PatternMatcher> matchers_;
   std::vector<int16_t> window_;  // Hann, Q15
-  float window_power_;           // sum of w^2, turns windowed energy into mean square
   float min_energy_;             // windowed frame energy at min_level
   float tonality_scale_;         // power >= tonality_scale_ * energy means tonal
 
   DetectedCallback on_detected_;
   LearnCallback on_learn_;
   bool learn_mode_{false};
-  ZeroCrossingLearner learner_;
+  SpectralLearner learner_;
 
   uint32_t frame_{0};  // index of the frame being filled
-  uint32_t sample_index_{0};
   uint16_t pos_{0};
   int64_t energy_{0};
 };

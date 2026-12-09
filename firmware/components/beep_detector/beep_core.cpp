@@ -11,12 +11,26 @@ namespace {
 constexpr float PI = 3.14159265358979f;
 constexpr float FULL_SCALE_SQ = 32768.0f * 32768.0f;
 
-// Learn mode accepts a frame as tonal when the zero-crossing intervals vary by
-// less than this (squared coefficient of variation). A 7 kHz tone at 16 kHz
-// gives ~0.04 from integer rounding; white noise gives ~0.3 and more.
-constexpr float LEARN_MAX_CV2 = 0.05f;
+// Learn mode counts a frame as tonal when the peak bin and its two neighbours
+// hold this share of the power in the learn band. A Hann-windowed pure tone
+// puts over 90% there; white noise about 3%; a chime note with harmonics and a
+// second component at -10 dB still about 60%.
+constexpr float LEARN_MIN_SHARE = 0.35f;
+// ...and the three bins must hold this many times the mean bin power 3 to 6
+// bins away, on each side separately (about 13 dB per bin). A sloped
+// spectrum, such as the drum's low rumble, fails on its louder side; a Hann
+// sidelobe is 31 dB down there.
+constexpr float LEARN_MIN_PROMINENCE = 60.0f;
+constexpr int LEARN_SIDE_NEAR = 3;
+constexpr int LEARN_SIDE_FAR = 6;
+// A peak at 2x or 3x the tone, within LEARN_MAX_DRIFT, is its harmonic.
+constexpr int LEARN_MAX_HARMONIC = 3;
+// profile_from_tones drops tones this much quieter than the loudest one.
+constexpr float LEARN_MAX_LEVEL_DROP_DB = 20.0f;
 // A tonal frame further than this from the running estimate starts a new tone.
 constexpr float LEARN_MAX_DRIFT = 0.03f;
+// A learned tone needs this many frames where it was a clear peak (tonal_),
+// so noise that passes once by chance and then lingers is not a tone.
 constexpr uint32_t LEARN_MIN_FRAMES = 2;
 
 uint32_t frames_to_ms(uint64_t frames, const DetectorConfig &cfg) {
@@ -127,81 +141,198 @@ bool PatternMatcher::advance_(const ToneEvent &ev) {
   return true;
 }
 
-// ----------------------------------------------------- ZeroCrossingLearner
+// --------------------------------------------------------- SpectralLearner
 
-void ZeroCrossingLearner::reset() { *this = ZeroCrossingLearner{}; }
+// The bank starts at bin 1, below MIN_FREQUENCY, so a peak near the bottom of
+// the band is judged against neighbours on both sides.
+SpectralLearner::SpectralLearner(const DetectorConfig &cfg) : bin_hz_(bin_hz(cfg)) {
+  const int first = 1;
+  this->first_peak_ = static_cast<size_t>(std::ceil(MIN_FREQUENCY / this->bin_hz_)) - first;
+  const int last = static_cast<int>(std::floor(max_frequency(cfg) / this->bin_hz_));
+  this->first_bin_ = static_cast<float>(first);
+  // A Hann-windowed full-scale sine on a bin: |X| = 32767 * N / 4, and its
+  // main lobe adds half of that power again in the two neighbours.
+  const float peak = 32767.0f * cfg.frame_size / 4.0f;
+  this->full_scale_ = 1.5f * peak * peak;
+  for (int k = first; k <= last; k++)
+    this->bank_.emplace_back(k * this->bin_hz_, cfg.sample_rate);
+  this->power_.resize(this->bank_.size());
+}
 
-bool ZeroCrossingLearner::end_frame(bool loud, float rms, uint32_t frame, const DetectorConfig &cfg,
-                                    LearnedTone *out) {
-  bool tonal = false;
-  float freq = 0.0f;
-  if (loud && this->n_ >= 2) {
-    const float mean = static_cast<float>(this->sum_) / this->n_;
-    const float var = static_cast<float>(this->sum_sq_) / this->n_ - mean * mean;
-    tonal = var < LEARN_MAX_CV2 * mean * mean;
-    freq = cfg.sample_rate / mean;
+void SpectralLearner::reset() {
+  for (ToneTracker &t : this->bank_)
+    t.take_power();
+  this->gate_ = ToneGate{};
+  this->weight_sum_ = 0.0;
+  this->freq_sum_ = 0.0;
+  this->clear_frames_ = 0;
+  this->have_prev_end_ = false;
+}
+
+float SpectralLearner::local_power_(size_t i) const {
+  float p = this->power_[i];
+  if (i > 0)
+    p += this->power_[i - 1];
+  if (i + 1 < this->power_.size())
+    p += this->power_[i + 1];
+  return p;
+}
+
+bool SpectralLearner::tonal_(size_t i) const {
+  const float p = this->local_power_(i);
+  if (this->power_sum_ <= 0.0f || p < LEARN_MIN_SHARE * this->power_sum_)
+    return false;
+  const int n = static_cast<int>(this->power_.size());
+  for (const int dir : {-1, 1}) {
+    float side = 0.0f;
+    int count = 0;
+    for (int d = LEARN_SIDE_NEAR; d <= LEARN_SIDE_FAR; d++) {
+      const int k = static_cast<int>(i) + dir * d;
+      if (k >= 0 && k < n) {
+        side += this->power_[k];
+        count++;
+      }
+    }
+    if (count > 0 && p < LEARN_MIN_PROMINENCE * side / count)
+      return false;
   }
+  return true;
+}
+
+namespace {
+
+// Share of a Hann window's sum that lies in its first (or last) fraction q.
+float hann_part(float q) { return q - std::sin(2.0f * PI * q) / (2.0f * PI); }
+
+// How much of an edge frame a steady tone covers, from the frame's power
+// relative to a full frame: the bin amplitude grows with the window share.
+float covered(float power, float full) {
+  if (full <= 0.0f || power >= full)
+    return 1.0f;
+  const float target = std::sqrt(power / full);
+  float lo = 0.0f;
+  float hi = 1.0f;
+  for (int i = 0; i < 20; i++) {
+    const float mid = 0.5f * (lo + hi);
+    (hann_part(mid) < target ? lo : hi) = mid;
+  }
+  return 0.5f * (lo + hi);
+}
+
+}  // namespace
+
+// Parabola through the log power of the peak bin and its neighbours.
+float SpectralLearner::freq_(size_t i) const {
+  float delta = 0.0f;
+  if (i > 0 && i + 1 < this->power_.size() && this->power_[i - 1] > 0.0f && this->power_[i + 1] > 0.0f) {
+    const float a = std::log(this->power_[i - 1]);
+    const float b = std::log(this->power_[i]);
+    const float c = std::log(this->power_[i + 1]);
+    const float den = a - 2.0f * b + c;
+    if (den < 0.0f)
+      delta = std::max(-0.5f, std::min(0.5f, 0.5f * (a - c) / den));
+  }
+  return (this->first_bin_ + i + delta) * this->bin_hz_;
+}
+
+bool SpectralLearner::end_frame(bool loud, uint32_t frame, const DetectorConfig &cfg, LearnedTone *out) {
+  // Share and peak use only the learn band: mains hum below it does not count.
+  this->power_sum_ = 0.0f;
+  float power_all = 0.0f;
+  size_t peak = this->first_peak_;
+  for (size_t i = 0; i < this->bank_.size(); i++) {
+    this->power_[i] = this->bank_[i].take_power();
+    power_all += this->power_[i];
+    if (i < this->first_peak_)
+      continue;
+    this->power_sum_ += this->power_[i];
+    if (this->power_[i] > this->power_[peak])
+      peak = i;
+  }
+  const bool peak_tonal = loud && this->tonal_(peak);
 
   bool reported = false;
   ToneGate::Span span;
-  if (tonal && this->gate_.is_on() && this->tone_sum_ > 0) {
-    const float tone_freq = static_cast<float>(cfg.sample_rate) * this->tone_n_ / this->tone_sum_;
-    if (std::fabs(freq - tone_freq) > LEARN_MAX_DRIFT * tone_freq && this->gate_.close(&span))
-      reported = this->finish_(span, cfg, out);
+  // A new tone must be a clear peak (tonal_). The tone in progress goes on by
+  // the looser test detection uses, its share of the frame's power, so learned
+  // lengths match what detection will measure.
+  bool on = false;
+  size_t used = peak;
+  if (this->gate_.is_on() && this->weight_sum_ > 0.0) {
+    const float tone = static_cast<float>(this->freq_sum_ / this->weight_sum_);
+    const float pos = tone / this->bin_hz_ - this->first_bin_;
+    size_t own = static_cast<size_t>(std::max<float>(this->first_peak_, std::min(pos + 0.5f, this->bank_.size() - 1.0f)));
+    if (own > this->first_peak_ && this->power_[own - 1] > this->power_[own])
+      own--;
+    else if (own + 1 < this->bank_.size() && this->power_[own + 1] > this->power_[own])
+      own++;
+    bool harmonic = false;
+    for (int h = 2; h <= LEARN_MAX_HARMONIC; h++)
+      harmonic = harmonic || std::fabs(this->freq_(peak) - h * tone) <= LEARN_MAX_DRIFT * h * tone;
+    if (loud && this->local_power_(own) >= cfg.tonality * power_all) {
+      on = true;
+      used = own;
+    } else if (peak_tonal && harmonic) {
+      // Only an overtone won this frame: the note goes on, its estimate does not change.
+      on = true;
+      used = SIZE_MAX;
+    } else if (peak_tonal && std::fabs(this->freq_(peak) - tone) > LEARN_MAX_DRIFT * tone) {
+      // A new note right after this one: end it now, without waiting for release.
+      if (this->gate_.close(&span))
+        reported = this->finish_(span, cfg, out);
+    }
   }
-  if (this->gate_.step(tonal, frame, cfg.release_frames, &span))
+  if (!on)
+    on = peak_tonal;
+  if (this->gate_.step(on, frame, cfg.release_frames, &span))
     reported = this->finish_(span, cfg, out);
-  if (tonal) {
-    if (this->tone_n_ == 0)
-      this->tone_first_cross_ = this->frame_first_cross_;
-    this->tone_last_cross_ = this->last_cross_;
-    this->tone_n_ += this->n_;
-    this->tone_sum_ += this->sum_;
+  if (on && used != SIZE_MAX) {
+    const float p = this->local_power_(used);
+    if (this->weight_sum_ == 0.0) {
+      this->first_power_ = p;
+      this->max_power_ = 0.0f;
+    }
+    this->last_power_ = p;
+    this->max_power_ = std::max(this->max_power_, p);
+    if (this->tonal_(used))
+      this->clear_frames_++;
+    const double w = this->power_[used];
+    this->freq_sum_ += w * this->freq_(used);
+    this->weight_sum_ += w;
   }
-
-  // Set up the next frame. Without sound the last crossing is stale.
-  this->dc_ = static_cast<int32_t>(this->sum_x_ / cfg.frame_size);
-  this->hysteresis_ = static_cast<int32_t>(rms * 0.25f);
-  if (!loud)
-    this->have_last_ = false;
-  this->sum_x_ = 0;
-  this->n_ = 0;
-  this->sum_ = 0;
-  this->sum_sq_ = 0;
   return reported;
 }
 
-bool ZeroCrossingLearner::finish_(const ToneGate::Span &span, const DetectorConfig &cfg, LearnedTone *out) {
-  const uint64_t n = this->tone_n_;
-  const uint64_t sum = this->tone_sum_;
-  this->tone_n_ = 0;
-  this->tone_sum_ = 0;
-  if (span.frames < LEARN_MIN_FRAMES || sum == 0)
+bool SpectralLearner::finish_(const ToneGate::Span &span, const DetectorConfig &cfg, LearnedTone *out) {
+  const double weight = this->weight_sum_;
+  const double freq = weight > 0.0 ? this->freq_sum_ / weight : 0.0;
+  const uint32_t clear = this->clear_frames_;
+  this->weight_sum_ = 0.0;
+  this->freq_sum_ = 0.0;
+  this->clear_frames_ = 0;
+  if (clear < LEARN_MIN_FRAMES || weight <= 0.0)
     return false;
-
-  // The crossings span the tone minus one period; add it back.
-  const uint32_t period = static_cast<uint32_t>(sum / n);
-  const uint32_t first = this->tone_first_cross_;
-  const uint32_t end = this->tone_last_cross_ + period;
-  const auto to_ms = [&cfg](uint32_t samples) {
-    return static_cast<uint32_t>(static_cast<uint64_t>(samples) * 1000u / cfg.sample_rate);
-  };
-  out->freq_hz = static_cast<float>(static_cast<double>(cfg.sample_rate) * n / sum);
-  out->start_ms = frames_to_ms(span.first_frame, cfg);
-  out->duration_ms = to_ms(end - first);
-  // Back-to-back notes can overlap the previous end by part of a period:
-  // that is no gap, not a wrapped-around huge one.
-  const int32_t gap = static_cast<int32_t>(first - this->prev_end_sample_);
-  out->gap_ms = this->have_prev_end_ && gap > 0 ? to_ms(static_cast<uint32_t>(gap)) : 0;
+  // The first and last frame usually hold only part of the tone: trim them
+  // by how much of the frame the tone fills.
+  const float frame_ms = 1000.0f * cfg.frame_size / cfg.sample_rate;
+  const float start = (span.first_frame + 1.0f - covered(this->first_power_, this->max_power_)) * frame_ms;
+  const float end = (span.first_frame + span.frames - 1.0f + covered(this->last_power_, this->max_power_)) * frame_ms;
+  out->freq_hz = static_cast<float>(freq);
+  out->level_db = 10.0f * std::log10(std::max(this->max_power_, 1.0f) / this->full_scale_);
+  out->start_ms = static_cast<uint32_t>(std::lround(start));
+  out->duration_ms = static_cast<uint32_t>(std::lround(std::max(frame_ms, end - start)));
+  out->gap_ms = this->have_prev_end_ && start > this->prev_end_ms_
+                    ? static_cast<uint32_t>(std::lround(start - this->prev_end_ms_))
+                    : 0;
   this->have_prev_end_ = true;
-  this->prev_end_sample_ = end;
+  this->prev_end_ms_ = end;
   return true;
 }
 
 // ---------------------------------------------------------------- Detector
 
 Detector::Detector(const DetectorConfig &config, std::vector<Profile> profiles)
-    : config_(config), profiles_(std::move(profiles)), window_(config.frame_size) {
+    : config_(config), profiles_(std::move(profiles)), window_(config.frame_size), learner_(config) {
   float s1 = 0.0f;
   float s2 = 0.0f;
   for (size_t i = 0; i < this->window_.size(); i++) {
@@ -211,7 +342,6 @@ Detector::Detector(const DetectorConfig &config, std::vector<Profile> profiles)
     s1 += wq;
     s2 += wq * wq;
   }
-  this->window_power_ = s2;
   this->min_energy_ = std::pow(10.0f, config.min_level_dbfs / 10.0f) * FULL_SCALE_SQ * s2;
   // A pure tone puts |X|^2 = A^2 s1^2 / 4 into its bin and A^2 s2 / 2 into the
   // frame energy, so power * 2 s2 / (s1^2 energy) is 1 for a pure tone.
@@ -254,8 +384,7 @@ void Detector::feed(const int16_t *samples, size_t count) {
     for (ToneTracker &t : this->trackers_)
       t.push(xw);
     if (this->learn_mode_)
-      this->learner_.push(x, this->sample_index_);
-    this->sample_index_++;
+      this->learner_.push(xw);
     if (++this->pos_ == this->config_.frame_size)
       this->end_frame_();
   }
@@ -281,8 +410,7 @@ void Detector::end_frame_() {
 
   if (this->learn_mode_) {
     LearnedTone tone;
-    const float rms = std::sqrt(energy / this->window_power_);
-    if (this->learner_.end_frame(loud, rms, this->frame_, this->config_, &tone) && this->on_learn_)
+    if (this->learner_.end_frame(loud, this->frame_, this->config_, &tone) && this->on_learn_)
       this->on_learn_(tone);
   }
 
@@ -313,10 +441,28 @@ std::string profile_from_tones(const std::vector<LearnedTone> &tones, const Prof
                                Profile *out) {
   if (tones.empty())
     return "no tone heard yet";
-  size_t first = tones.size() - 1;
-  while (first > 0 && tones[first].gap_ms <= base.max_gap_ms)
+  float loudest = tones[0].level_db;
+  for (const LearnedTone &t : tones)
+    loudest = std::max(loudest, t.level_db);
+  std::vector<LearnedTone> kept;
+  for (const LearnedTone &t : tones) {
+    if (t.level_db >= loudest - LEARN_MAX_LEVEL_DROP_DB) {
+      // Gaps between the kept tones, now that faint ones in between are gone.
+      LearnedTone k = t;
+      if (!kept.empty()) {
+        const LearnedTone &p = kept.back();
+        const int64_t gap = static_cast<int64_t>(t.start_ms) - (static_cast<int64_t>(p.start_ms) + p.duration_ms);
+        k.gap_ms = gap > 0 ? static_cast<uint32_t>(gap) : 0;
+      } else {
+        k.gap_ms = 0;
+      }
+      kept.push_back(k);
+    }
+  }
+  size_t first = kept.size() - 1;
+  while (first > 0 && kept[first].gap_ms <= base.max_gap_ms)
     first--;
-  const std::vector<LearnedTone> signal(tones.begin() + first, tones.end());
+  const std::vector<LearnedTone> signal(kept.begin() + first, kept.end());
   if (signal.size() > MAX_LEARNED_NOTES)
     return "the signal has " + std::to_string(signal.size()) + " tones, at most " +
            std::to_string(MAX_LEARNED_NOTES) + " fit";
