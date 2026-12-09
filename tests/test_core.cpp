@@ -263,6 +263,36 @@ void learned_melody_profile_keeps_order() {
   CHECK(run({p}, reversed).fired.empty());
 }
 
+// Three tones with no pause between them, like a chime: learn mode splits
+// them by frequency, and the learned profile detects the chime and nothing
+// else. Note lengths vary between machines, so try short and long ones.
+void learned_gapless_chime_detected() {
+  for (const uint32_t ms : {120u, 250u, 500u}) {
+    Audio a;
+    a.silence(500).tone(2093, ms).tone(2637, ms).tone(3136, ms).silence(2000);
+    const Result r = run({}, a, /*learn=*/true);
+    CHECK(r.learned.size() == 3);
+    beep::Profile p;
+    CHECK(beep::profile_from_tones(r.learned, beeps_profile("Washer", 1000, 1, 10, 20), beep::DetectorConfig{}, &p).empty());
+    CHECK(p.notes.size() == 3);
+    CHECK(run({p}, a).fired == Fired{0});
+    // The same chime in noise, and twice in a row with the cooldown off.
+    Audio noisy = a;
+    noisy.add_white_noise(0.02, 7);
+    CHECK(run({p}, noisy).fired == Fired{0});
+    beep::Profile no_cooldown = p;
+    no_cooldown.cooldown_ms = 0;
+    Audio twice;
+    twice.silence(500).tone(2093, ms).tone(2637, ms).tone(3136, ms).silence(1000).tone(2093, ms).tone(2637, ms).tone(3136, ms).silence(2000);
+    CHECK(run({no_cooldown}, twice).fired == (Fired{0, 0}));
+    // Two of the three notes are not enough.
+    Audio partial;
+    partial.silence(500).tone(2093, ms).tone(2637, ms).silence(2000);
+    CHECK(run({p}, partial).fired.empty());
+    std::printf("  %u ms notes: %s\n", static_cast<unsigned>(ms), beep::describe(p).c_str());
+  }
+}
+
 void learned_profile_rejects_bad_input() {
   const beep::DetectorConfig cfg;
   const beep::Profile base = beeps_profile("Washer", 1000, 1, 10, 20);
@@ -310,6 +340,7 @@ const Test TESTS[] = {
     {"learn_mode_splits_back_to_back_notes", learn_mode_splits_back_to_back_notes},
     {"learned_beeps_profile_detects_signal", learned_beeps_profile_detects_signal},
     {"learned_melody_profile_keeps_order", learned_melody_profile_keeps_order},
+    {"learned_gapless_chime_detected", learned_gapless_chime_detected},
     {"learned_profile_rejects_bad_input", learned_profile_rejects_bad_input},
     {"check_profiles_finds_conflicts", check_profiles_finds_conflicts},
 };

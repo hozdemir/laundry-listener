@@ -189,7 +189,10 @@ bool ZeroCrossingLearner::finish_(const ToneGate::Span &span, const DetectorConf
   out->freq_hz = static_cast<float>(static_cast<double>(cfg.sample_rate) * n / sum);
   out->start_ms = frames_to_ms(span.first_frame, cfg);
   out->duration_ms = to_ms(end - first);
-  out->gap_ms = this->have_prev_end_ ? to_ms(first - this->prev_end_sample_) : 0;
+  // Back-to-back notes can overlap the previous end by part of a period:
+  // that is no gap, not a wrapped-around huge one.
+  const int32_t gap = static_cast<int32_t>(first - this->prev_end_sample_);
+  out->gap_ms = this->have_prev_end_ && gap > 0 ? to_ms(static_cast<uint32_t>(gap)) : 0;
   this->have_prev_end_ = true;
   this->prev_end_sample_ = end;
   return true;
