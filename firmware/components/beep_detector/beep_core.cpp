@@ -32,6 +32,11 @@ constexpr float LEARN_MAX_DRIFT = 0.03f;
 // A learned tone needs this many frames where it was a clear peak (tonal_),
 // so noise that passes once by chance and then lingers is not a tone.
 constexpr uint32_t LEARN_MIN_FRAMES = 2;
+// A tone at 2x or 3x the next one that ends at most this many frames before
+// it starts, and is shorter, is that note's attack: a click can make the
+// harmonic the loudest peak for a frame or two before the fundamental
+// settles. profile_from_tones folds it into the note.
+constexpr uint32_t LEARN_ATTACK_FRAMES = 3;
 
 uint32_t frames_to_ms(uint64_t frames, const DetectorConfig &cfg) {
   return static_cast<uint32_t>(frames * cfg.frame_size * 1000u / cfg.sample_rate);
@@ -440,15 +445,43 @@ float max_frequency(const DetectorConfig &cfg) { return cfg.sample_rate / 2.0f -
 
 float bin_hz(const DetectorConfig &cfg) { return static_cast<float>(cfg.sample_rate) / cfg.frame_size; }
 
+std::vector<LearnedTone> fold_attacks(const std::vector<LearnedTone> &tones, const DetectorConfig &cfg) {
+  const uint32_t attack_ms = (LEARN_ATTACK_FRAMES * 1000u * cfg.frame_size) / cfg.sample_rate;
+  std::vector<LearnedTone> out;
+  for (size_t i = 0; i < tones.size(); i++) {
+    const LearnedTone &t = tones[i];
+    if (i + 1 < tones.size()) {
+      const LearnedTone &n = tones[i + 1];
+      bool harmonic = false;
+      for (int h = 2; h <= LEARN_MAX_HARMONIC; h++)
+        harmonic = harmonic || std::fabs(t.freq_hz - h * n.freq_hz) <= LEARN_MAX_DRIFT * h * n.freq_hz;
+      if (harmonic && n.gap_ms <= attack_ms && t.duration_ms < n.duration_ms) {
+        // The next note starts here; its gap is this tone's.
+        LearnedTone note = n;
+        note.duration_ms = n.start_ms + n.duration_ms - t.start_ms;
+        note.start_ms = t.start_ms;
+        note.gap_ms = t.gap_ms;
+        note.level_db = std::max(t.level_db, n.level_db);
+        out.push_back(note);
+        i++;
+        continue;
+      }
+    }
+    out.push_back(t);
+  }
+  return out;
+}
+
 std::string profile_from_tones(const std::vector<LearnedTone> &tones, const Profile &base, const DetectorConfig &cfg,
                                Profile *out) {
   if (tones.empty())
     return "no tone heard yet";
-  float loudest = tones[0].level_db;
-  for (const LearnedTone &t : tones)
+  std::vector<LearnedTone> merged = fold_attacks(tones, cfg);
+  float loudest = merged[0].level_db;
+  for (const LearnedTone &t : merged)
     loudest = std::max(loudest, t.level_db);
   std::vector<LearnedTone> kept;
-  for (const LearnedTone &t : tones) {
+  for (const LearnedTone &t : merged) {
     if (t.level_db >= loudest - LEARN_MAX_LEVEL_DROP_DB) {
       // Gaps between the kept tones, now that faint ones in between are gone.
       LearnedTone k = t;

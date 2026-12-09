@@ -55,6 +55,9 @@ float max_frequency(const DetectorConfig &cfg);
 // Width of one Goertzel bin. Distinct note frequencies must be this far apart.
 float bin_hz(const DetectorConfig &cfg);
 
+// Folds a short harmonic heard just before a note (its attack) into that note.
+std::vector<LearnedTone> fold_attacks(const std::vector<LearnedTone> &tones, const DetectorConfig &cfg);
+
 // Builds a profile from the tones heard in learn mode, with the same rules as
 // tools/beep_analyze.py. Only the last signal counts: the tones after the last
 // pause longer than base.max_gap_ms. Tones more than 20 dB below the loudest

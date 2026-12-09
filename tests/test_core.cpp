@@ -372,6 +372,28 @@ void learned_profile_rejects_bad_input() {
   CHECK(!beep::profile_from_tones({{150.0f, 0, 300, 0, -20.0f}}, base, cfg, &p).empty());
 }
 
+void harmonic_attack_folds_into_note() {
+  const beep::DetectorConfig cfg;
+  const beep::Profile base = beeps_profile("Dryer", 1000, 1, 10, 20);
+  beep::Profile p;
+  // What a Bosch dryer heard close up gave: a 26 ms 2x harmonic, then three beeps.
+  const std::vector<beep::LearnedTone> heard = {{4787.0f, 3100, 26, 0, -47.0f},
+                                                {2395.0f, 3138, 1069, 12, -41.0f},
+                                                {2395.0f, 5110, 1129, 903, -40.0f},
+                                                {2395.0f, 7111, 1144, 872, -40.0f}};
+  CHECK(beep::profile_from_tones(heard, base, cfg, &p).empty());
+  CHECK(beep::describe(p).rfind("3 x 2395", 0) == 0);
+  CHECK(p.notes[0].max_ms >= 2 * 1107);  // the attack counts towards the first beep
+  // A harmonic note after a real pause is a note of its own.
+  const std::vector<beep::LearnedTone> melody = {{4790.0f, 0, 300, 0, -30.0f}, {2395.0f, 500, 300, 200, -30.0f}};
+  CHECK(beep::profile_from_tones(melody, base, cfg, &p).empty());
+  CHECK(p.notes.size() == 2 && p.notes[0].freq_hz == 4790.0f);
+  // So is a longer one right before it.
+  const std::vector<beep::LearnedTone> slide = {{4790.0f, 0, 400, 0, -30.0f}, {2395.0f, 410, 300, 10, -30.0f}};
+  CHECK(beep::profile_from_tones(slide, base, cfg, &p).empty());
+  CHECK(p.notes.size() == 2);
+}
+
 void check_profiles_finds_conflicts() {
   const beep::DetectorConfig cfg;
   CHECK(beep::check_profiles({beeps_profile("A", 2700, 3, 200, 500), beeps_profile("B", 4000, 5, 100, 400)}, cfg).empty());
@@ -403,6 +425,7 @@ const Test TESTS[] = {
     {"learned_gapless_chime_detected", learned_gapless_chime_detected},
     {"learned_warbling_chime_detected", learned_warbling_chime_detected},
     {"learned_profile_rejects_bad_input", learned_profile_rejects_bad_input},
+    {"harmonic_attack_folds_into_note", harmonic_attack_folds_into_note},
     {"check_profiles_finds_conflicts", check_profiles_finds_conflicts},
 };
 
