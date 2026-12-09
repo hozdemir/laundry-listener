@@ -30,6 +30,8 @@ VARIANTS = [
 
 EPS_VOL = 1e-4   # mm^3: anything below is a numerical artefact of touching faces
 EPS_LEN = 1e-3   # mm
+MIN_WIDTH = 0.8  # mm: two 0.4 mm nozzle lines
+MIN_AREA = 2.5   # mm^2: about a 1.6 x 1.6 mm column
 
 
 class Checker:
@@ -90,6 +92,19 @@ def run(label, L, parts, base, lid):
     wall_left = overlap(probe, base) / 0.04
     c.check(abs(wall_left - (p.WALL - p.RABBET_W)) < 0.01,
             f"rabbet leaves {wall_left:.2f} mm of base wall (expected {p.WALL - p.RABBET_W:.2f})")
+
+    # Printability: every piece of the lid that hangs below the plate is at
+    # least MIN_LINES nozzle lines wide and has a real cross-section, so the
+    # slicer cannot drop it. A 1 x 1 mm pin fails this.
+    for z in (L.z_lid - p.RABBET_H / 2, (L.z_board_top + L.z_lid - p.RABBET_H) / 2):
+        slab = cq.Solid.makeBox(500, 500, 0.05, cq.Vector(-250, -250, z))
+        pieces = lid.intersect(slab).Solids()
+        thin = [s for s in pieces
+                if min(s.BoundingBox().xlen, s.BoundingBox().ylen) < MIN_WIDTH
+                or s.Volume() / 0.05 < MIN_AREA]
+        c.check(not thin, f"lid section at z={z:.2f}: {len(pieces)} pieces, none thinner than "
+                          f"{MIN_WIDTH} mm or smaller than {MIN_AREA} mm^2"
+                          + (f" (too small: {[round(s.Volume() / 0.05, 2) for s in thin]} mm^2)" if thin else ""))
 
     # A plug overmold (PLUG_W x PLUG_H) centred on the receptacle proxy can slide
     # from outside right up to the receptacle face.
