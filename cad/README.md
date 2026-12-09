@@ -1,0 +1,96 @@
+# Case
+
+A two-part printed case for the ESP32-C3 SuperMini and the INMP441
+microphone: a base that holds the board and a lid that holds the microphone.
+The lid snaps on; no screws are needed.
+
+Outside size with the default parameters: 26.8 × 41.6 × 11.2 mm.
+
+![Case, closed](../docs/images/case-iso.svg)
+![Case, exploded](../docs/images/case-exploded.svg)
+![Section through the sound port](../docs/images/case-section.svg)
+
+## Files
+
+| File | What it is |
+|---|---|
+| `case.py` | The parametric model. Edit the numbers at the top. |
+| `check_case.py` | Proves the parts fit. Exits non-zero on failure. |
+| `out/case_base.stl`, `out/case_lid.stl` | Ready to slice. The lid is already flipped. |
+| `out/case_base.step`, `out/case_lid.step` | The parts for CAD, in assembled position. |
+| `out/case_assembly.step` | Base, lid, and simple models of both boards, magnets and gasket. |
+
+## Change a parameter
+
+1. Open `case.py`. The `PARAMETERS` block at the top lists every size in
+   millimetres, grouped as boards, clearances, walls, USB-C, microphone, LED
+   and mounting. Comments marked `guess` are values to check against your own
+   boards.
+2. Change a number, for example `WALL = 2.0` or `MAGNETS = False`.
+3. Regenerate and check, from the repository root:
+
+   ```sh
+   .venv/bin/python cad/case.py
+   .venv/bin/python cad/check_case.py
+   ```
+
+`case.py` rewrites everything in `cad/out/` and the `docs/images/case-*.svg`
+previews. `check_case.py` loads the exported files and checks that no board
+touches the case, that the lid lip has the configured clearance, that a USB-C
+plug reaches the receptacle, and that the sound port and LED hole are open.
+It then repeats the checks with a few changed parameters.
+
+To set up the Python environment: `python3 -m venv .venv && .venv/bin/pip install cadquery`.
+
+## Open in CAD
+
+- **FreeCAD:** File → Open, pick `out/case_assembly.step`. Each part is a
+  separate object you can hide or measure.
+- **Fusion:** File → Open → Open from my computer, pick a `.step` file. Fusion
+  uploads it and opens it as a new design.
+
+The STEP files are solids, not a parametric history. To change the design,
+edit `case.py`.
+
+## Print
+
+- FDM, 0.4 mm nozzle, PLA or PETG, 0.2 mm layers.
+- 4 perimeters (the walls are 1.6 mm), 20 % infill.
+- No supports. The base prints floor down. The lid STL is already flipped,
+  outside face down.
+- If the lid is too tight, raise `LID_FIT` by 0.05 mm. If it falls off, lower
+  it or raise `SNAP_H`.
+
+## Assemble
+
+1. **Solder.** Solder the six wires directly to the pin row 5V, GND, 3V3,
+   GPIO4 to GPIO0 of the SuperMini, from the top. Trim the leads flush on the
+   underside. On the INMP441, solder from the back (the side with the
+   microphone chip) and keep the front flat. About 40 mm of thin silicone wire
+   is enough.
+2. **Mount the base** if you use a screw or magnets. Screw it down with an M3
+   countersunk screw from inside before the board goes in, or glue two
+   10 × 3 mm magnets into the pockets from inside with the same pole facing
+   out. With double-sided tape, stick it on at the end; the back is flat.
+3. **Place the board.** Slide the USB-C end into the end-wall opening and lay
+   the board flat on its two ledges, with the wired pin row facing the
+   microphone end.
+4. **Place the microphone.** If you use a foam gasket, lay a ring (about
+   12 mm outside, 3 mm inside, 1 mm thick) in the lid pocket, centred on the
+   sound port. Press the module in front face down. The ribs in the pocket
+   hold it.
+5. **Close the lid.** Fold the wires into the gap between the board and the
+   microphone. Line up the lid's cut-out with the USB-C opening and press until
+   the snaps click. The lid posts press the board onto its ledges.
+
+## Measure before you print
+
+These values are guesses. Check them on your boards with calipers:
+
+- `LED_X`, `LED_Y`: where the blue LED sits on your SuperMini.
+- `USB_OVERHANG`: how far the USB-C receptacle sticks out past the PCB edge.
+- `ESP_T`: PCB thickness, 1.0 or 0.8 mm.
+- `ESP_PARTS_H`, `ESP_LEDGE`: tallest part on top, and that the bottom is
+  clear 1.2 mm in from each short edge.
+- `MIC_SIZE`, `MIC_SHAPE`: your INMP441 module's outline.
+- `PLUG_W`, `PLUG_H`: the overmold of the cable you will use.
