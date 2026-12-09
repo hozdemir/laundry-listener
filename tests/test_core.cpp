@@ -219,12 +219,18 @@ void learn_mode_splits_back_to_back_notes() {
 
 // The last signal becomes the profile; a stray button beep before a long
 // pause is left out. The learned profile then detects the same audio.
+// Learn mode needs two plays of a signal that agree: play `a` twice.
+std::vector<beep::LearnedTone> learn_twice(const Audio &a) {
+  Audio both = a;
+  both.x.insert(both.x.end(), a.x.begin(), a.x.end());
+  return run({}, both, /*learn=*/true).learned;
+}
+
 void learned_beeps_profile_detects_signal() {
   Audio a;
   a.silence(500).tone(3500, 120).silence(3000).beeps(2700, 3, 300, 300).silence(2000);
-  const Result r = run({}, a, /*learn=*/true);
   beep::Profile p;
-  const std::string err = beep::profile_from_tones(r.learned, beeps_profile("Washer", 1000, 1, 10, 20, 1000), beep::DetectorConfig{}, &p);
+  const std::string err = beep::profile_from_tones(learn_twice(a), beeps_profile("Washer", 1000, 1, 10, 20, 1000), beep::DetectorConfig{}, &p);
   CHECK(err.empty());
   CHECK(p.name == "Washer");
   CHECK(p.cooldown_ms == 1000);
@@ -246,9 +252,8 @@ void learned_beeps_profile_detects_signal() {
 void learned_melody_profile_keeps_order() {
   Audio a;
   a.silence(500).tone(2093, 200).silence(150).tone(2637, 200).silence(150).tone(3136, 400).silence(2000);
-  const Result r = run({}, a, /*learn=*/true);
   beep::Profile p;
-  CHECK(beep::profile_from_tones(r.learned, beeps_profile("Dryer", 1000, 1, 10, 20), beep::DetectorConfig{}, &p).empty());
+  CHECK(beep::profile_from_tones(learn_twice(a), beeps_profile("Dryer", 1000, 1, 10, 20), beep::DetectorConfig{}, &p).empty());
   CHECK(p.notes.size() == 3);
   if (p.notes.size() == 3) {
     CHECK(std::fabs(p.notes[0].freq_hz - 2093.0f) <= 40.0f);
@@ -273,7 +278,7 @@ void learned_gapless_chime_detected() {
     const Result r = run({}, a, /*learn=*/true);
     CHECK(r.learned.size() == 3);
     beep::Profile p;
-    CHECK(beep::profile_from_tones(r.learned, beeps_profile("Washer", 1000, 1, 10, 20), beep::DetectorConfig{}, &p).empty());
+    CHECK(beep::profile_from_tones(learn_twice(a), beeps_profile("Washer", 1000, 1, 10, 20), beep::DetectorConfig{}, &p).empty());
     CHECK(p.notes.size() == 3);
     CHECK(run({p}, a).fired == Fired{0});
     // The same chime in noise, and twice in a row with the cooldown off.
@@ -330,9 +335,12 @@ Audio washer_chime(uint32_t seed, double ring_s = 0.12) {
 
 void learned_warbling_chime_detected() {
   const Audio a = washer_chime(11);
-  const Result r = run({}, a, /*learn=*/true);
+  // Two plays with different noise.
+  Audio both = a;
+  const Audio b = washer_chime(14);
+  both.x.insert(both.x.end(), b.x.begin(), b.x.end());
   beep::Profile p;
-  CHECK(beep::profile_from_tones(r.learned, beeps_profile("Washer", 1000, 1, 10, 20), beep::DetectorConfig{}, &p).empty());
+  CHECK(beep::profile_from_tones(run({}, both, /*learn=*/true).learned, beeps_profile("Washer", 1000, 1, 10, 20), beep::DetectorConfig{}, &p).empty());
   CHECK(p.notes.size() == 2);
   if (p.notes.size() == 2) {
     CHECK(std::fabs(p.notes[0].freq_hz - 1860.0f) <= 15.0f);
@@ -359,17 +367,17 @@ void learned_profile_rejects_bad_input() {
   for (uint32_t i = 0; i <= beep::MAX_LEARNED_NOTES; i++)
     many.push_back({2700.0f, i * 600, 300, i == 0 ? 0u : 300u, -20.0f});
   CHECK(!beep::profile_from_tones(many, base, cfg, &p).empty());
-  // The last three after a long pause: only the last signal counts.
-  for (size_t i = many.size() - 3; i < many.size(); i++)
-    many[i].start_ms += 5000;
+  // Two plays of three after a long pause: only the last two plays count.
+  for (uint32_t k = 0; k < 6; k++)
+    many.push_back({2700.0f, 20000 + (k / 3) * 5000 + (k % 3) * 600, 300, 0, -20.0f});
   CHECK(beep::profile_from_tones(many, base, cfg, &p).empty());
   CHECK(p.notes.size() == 3);
-  // A faint tone after the signal is dropped, not taken as the last signal.
+  // A faint tone after the signal is dropped, not taken as a play.
   many.push_back({800.0f, many.back().start_ms + 3000, 50, 0, -45.0f});
   CHECK(beep::profile_from_tones(many, base, cfg, &p).empty());
   CHECK(p.notes.size() == 3 && p.notes[0].freq_hz == 2700.0f);
 
-  CHECK(!beep::profile_from_tones({{150.0f, 0, 300, 0, -20.0f}}, base, cfg, &p).empty());
+  CHECK(!beep::profile_from_tones({{150.0f, 0, 300, 0, -20.0f}, {150.0f, 5000, 300, 0, -20.0f}}, base, cfg, &p).empty());
 }
 
 void harmonic_attack_folds_into_note() {
@@ -377,21 +385,59 @@ void harmonic_attack_folds_into_note() {
   const beep::Profile base = beeps_profile("Dryer", 1000, 1, 10, 20);
   beep::Profile p;
   // What a Bosch dryer heard close up gave: a 26 ms 2x harmonic, then three beeps.
+  // Played twice; the second time without the attack.
   const std::vector<beep::LearnedTone> heard = {{4787.0f, 3100, 26, 0, -47.0f},
                                                 {2395.0f, 3138, 1069, 12, -41.0f},
                                                 {2395.0f, 5110, 1129, 903, -40.0f},
-                                                {2395.0f, 7111, 1144, 872, -40.0f}};
+                                                {2395.0f, 7111, 1144, 872, -40.0f},
+                                                {2395.0f, 13100, 1080, 0, -41.0f},
+                                                {2395.0f, 15110, 1120, 0, -40.0f},
+                                                {2395.0f, 17111, 1140, 0, -40.0f}};
   CHECK(beep::profile_from_tones(heard, base, cfg, &p).empty());
   CHECK(beep::describe(p).rfind("3 x 2395", 0) == 0);
   CHECK(p.notes[0].max_ms >= 2 * 1107);  // the attack counts towards the first beep
   // A harmonic note after a real pause is a note of its own.
-  const std::vector<beep::LearnedTone> melody = {{4790.0f, 0, 300, 0, -30.0f}, {2395.0f, 500, 300, 200, -30.0f}};
+  const std::vector<beep::LearnedTone> melody = {{4790.0f, 0, 300, 0, -30.0f}, {2395.0f, 500, 300, 200, -30.0f},
+                                                 {4790.0f, 5000, 300, 0, -30.0f}, {2395.0f, 5500, 300, 200, -30.0f}};
   CHECK(beep::profile_from_tones(melody, base, cfg, &p).empty());
   CHECK(p.notes.size() == 2 && p.notes[0].freq_hz == 4790.0f);
   // So is a longer one right before it.
-  const std::vector<beep::LearnedTone> slide = {{4790.0f, 0, 400, 0, -30.0f}, {2395.0f, 410, 300, 10, -30.0f}};
+  const std::vector<beep::LearnedTone> slide = {{4790.0f, 0, 400, 0, -30.0f}, {2395.0f, 410, 300, 10, -30.0f},
+                                                {4790.0f, 5000, 400, 0, -30.0f}, {2395.0f, 5410, 300, 10, -30.0f}};
   CHECK(beep::profile_from_tones(slide, base, cfg, &p).empty());
   CHECK(p.notes.size() == 2);
+}
+
+void learning_needs_two_plays_that_agree() {
+  const beep::DetectorConfig cfg;
+  const beep::Profile base = beeps_profile("Washer", 1000, 1, 10, 20);
+  beep::Profile p = base;
+  // The washer chime as heard on the device, then through a phone's speaker.
+  const beep::LearnedTone ding{1858.0f, 0, 237, 0, -54.0f}, dong{2486.0f, 300, 200, 63, -48.0f};
+  const beep::LearnedTone phone{5139.0f, 300, 125, 66, -48.0f};
+  auto at = [](beep::LearnedTone t, uint32_t ms) { t.start_ms += ms; return t; };
+
+  std::string err = beep::profile_from_tones({ding, dong}, base, cfg, &p);
+  CHECK(err.rfind("heard once: 2 notes: 1858 2486 Hz", 0) == 0);
+  CHECK(p.notes.size() == 1);  // untouched
+  err = beep::profile_from_tones({ding, dong, at(ding, 3000), at(phone, 3000)}, base, cfg, &p);
+  CHECK(err.rfind("plays differ: ", 0) == 0);
+  // A third play that agrees with the second wins.
+  CHECK(beep::profile_from_tones({ding, dong, at(ding, 3000), at(phone, 3000), at(ding, 6000), at(phone, 6000)}, base, cfg, &p).empty());
+  CHECK(beep::describe(p) == "2 notes: 1858 5139 Hz");
+  // Agreeing plays: mean frequency, a window that fits both lengths.
+  beep::LearnedTone longer = at(dong, 3000);
+  longer.freq_hz = 2490.0f;
+  longer.duration_ms = 380;
+  CHECK(beep::profile_from_tones({ding, dong, at(ding, 3000), longer}, base, cfg, &p).empty());
+  CHECK(p.notes.size() == 2 && p.notes[1].freq_hz == 2488.0f);
+  CHECK(p.notes[1].min_ms <= 100 && p.notes[1].max_ms >= 790);
+  // Too far apart in length or pitch is not the same signal.
+  longer.duration_ms = 480;
+  CHECK(!beep::profile_from_tones({ding, dong, at(ding, 3000), longer}, base, cfg, &p).empty());
+  longer.duration_ms = 200;
+  longer.freq_hz = 2560.0f;
+  CHECK(!beep::profile_from_tones({ding, dong, at(ding, 3000), longer}, base, cfg, &p).empty());
 }
 
 void check_profiles_finds_conflicts() {
@@ -426,6 +472,7 @@ const Test TESTS[] = {
     {"learned_warbling_chime_detected", learned_warbling_chime_detected},
     {"learned_profile_rejects_bad_input", learned_profile_rejects_bad_input},
     {"harmonic_attack_folds_into_note", harmonic_attack_folds_into_note},
+    {"learning_needs_two_plays_that_agree", learning_needs_two_plays_that_agree},
     {"check_profiles_finds_conflicts", check_profiles_finds_conflicts},
 };
 

@@ -59,9 +59,12 @@ float bin_hz(const DetectorConfig &cfg);
 std::vector<LearnedTone> fold_attacks(const std::vector<LearnedTone> &tones, const DetectorConfig &cfg);
 
 // Builds a profile from the tones heard in learn mode, with the same rules as
-// tools/beep_analyze.py. Only the last signal counts: the tones after the last
-// pause longer than base.max_gap_ms. Tones more than 20 dB below the loudest
-// one are dropped first, so faint room sounds do not end up in the profile.
+// tools/beep_analyze.py. Pauses longer than base.max_gap_ms split the tones
+// into plays of the signal. The last play must agree with an earlier one (same
+// notes, each within a bin and a 0.5x-2x length of the other); the profile
+// fits both.
+// Tones more than 20 dB below the loudest one are dropped first, so faint room
+// sounds do not end up in the profile.
 // Name and cooldown come from `base`.
 // Returns an empty string on success, else why no profile could be built.
 std::string profile_from_tones(const std::vector<LearnedTone> &tones, const Profile &base,

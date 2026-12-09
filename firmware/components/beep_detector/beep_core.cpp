@@ -37,6 +37,9 @@ constexpr uint32_t LEARN_MIN_FRAMES = 2;
 // harmonic the loudest peak for a frame or two before the fundamental
 // settles. profile_from_tones folds it into the note.
 constexpr uint32_t LEARN_ATTACK_FRAMES = 3;
+// Two plays agree if each note's longer length is at most twice the shorter
+// one plus this: a short note's edges move by a frame either way.
+constexpr uint32_t LEARN_PLAY_SLACK_MS = 32;
 
 uint32_t frames_to_ms(uint64_t frames, const DetectorConfig &cfg) {
   return static_cast<uint32_t>(frames * cfg.frame_size * 1000u / cfg.sample_rate);
@@ -472,6 +475,97 @@ std::vector<LearnedTone> fold_attacks(const std::vector<LearnedTone> &tones, con
   return out;
 }
 
+namespace {
+
+using Play = std::vector<LearnedTone>;
+
+// Whether two plays of a signal heard the same notes: same count, each note
+// within one bin and within the 0.5x-2x duration window of the other.
+bool plays_agree(const Play &a, const Play &b, const DetectorConfig &cfg) {
+  if (a.size() != b.size())
+    return false;
+  for (size_t i = 0; i < a.size(); i++) {
+    if (std::fabs(a[i].freq_hz - b[i].freq_hz) >= bin_hz(cfg))
+      return false;
+    const uint32_t lo = std::min(a[i].duration_ms, b[i].duration_ms);
+    const uint32_t hi = std::max(a[i].duration_ms, b[i].duration_ms);
+    if (hi > 2 * lo + LEARN_PLAY_SLACK_MS)
+      return false;
+  }
+  return true;
+}
+
+// Builds a profile that fits both plays; a and b agree (or are the same play).
+std::string build_profile(const Play &a, const Play &b, const Profile &base, const DetectorConfig &cfg, Profile *out) {
+  const size_t n = b.size();
+  std::vector<float> freq(n);
+  for (size_t i = 0; i < n; i++)
+    freq[i] = 0.5f * (a[i].freq_hz + b[i].freq_hz);
+
+  // Tones closer than one bin are one channel on the device: give them their
+  // mean frequency. Chaining on the previous tone keeps the means of two
+  // groups at least one bin apart.
+  std::vector<size_t> order(n);
+  for (size_t i = 0; i < n; i++)
+    order[i] = i;
+  std::sort(order.begin(), order.end(), [&freq](size_t x, size_t y) { return freq[x] < freq[y]; });
+  std::vector<float> canon(n);
+  size_t groups = 0;
+  for (size_t i = 0; i < n;) {
+    size_t j = i + 1;
+    double sum = freq[order[i]];
+    while (j < n && freq[order[j]] - freq[order[j - 1]] < bin_hz(cfg))
+      sum += freq[order[j++]];
+    const float f = std::round(static_cast<float>(sum / (j - i)));
+    for (size_t k = i; k < j; k++)
+      canon[order[k]] = f;
+    groups++;
+    i = j;
+  }
+
+  Profile p{base.name, {}, base.max_gap_ms, base.cooldown_ms};
+  std::vector<uint32_t> lo(n), hi(n);
+  uint32_t all_lo = UINT32_MAX;
+  uint32_t all_hi = 0;
+  uint32_t max_gap = 0;
+  for (size_t i = 0; i < n; i++) {
+    lo[i] = std::min(window_min(a[i].duration_ms), window_min(b[i].duration_ms));
+    hi[i] = std::max(window_max(a[i].duration_ms), window_max(b[i].duration_ms));
+    all_lo = std::min(all_lo, lo[i]);
+    all_hi = std::max(all_hi, hi[i]);
+    if (i > 0)
+      max_gap = std::max({max_gap, a[i].gap_ms, b[i].gap_ms});
+  }
+  for (size_t i = 0; i < n; i++) {
+    // One frequency: one window that fits every beep, like the `beeps` shorthand.
+    if (groups == 1)
+      p.notes.push_back(Note{canon[i], all_lo, all_hi});
+    else
+      p.notes.push_back(Note{canon[i], lo[i], hi[i]});
+  }
+  p.max_gap_ms = std::max(base.max_gap_ms, ceil_to(1.5f * max_gap, 100));
+
+  for (const Note &note : p.notes) {
+    if (note.freq_hz < MIN_FREQUENCY || note.freq_hz > max_frequency(cfg)) {
+      char buf[96];
+      std::snprintf(buf, sizeof buf, "a tone at %.0f Hz is outside %.0f-%.0f Hz", note.freq_hz, MIN_FREQUENCY,
+                    max_frequency(cfg));
+      return buf;
+    }
+  }
+  *out = std::move(p);
+  return "";
+}
+
+// The profile one play alone would give, for messages.
+std::string describe_play(const Play &play, const Profile &base, const DetectorConfig &cfg) {
+  Profile p;
+  const std::string err = build_profile(play, play, base, cfg, &p);
+  return err.empty() ? describe(p) : err;
+}
+
+}  // namespace
+
 std::string profile_from_tones(const std::vector<LearnedTone> &tones, const Profile &base, const DetectorConfig &cfg,
                                Profile *out) {
   if (tones.empty())
@@ -495,65 +589,29 @@ std::string profile_from_tones(const std::vector<LearnedTone> &tones, const Prof
       kept.push_back(k);
     }
   }
-  size_t first = kept.size() - 1;
-  while (first > 0 && kept[first].gap_ms <= base.max_gap_ms)
-    first--;
-  const std::vector<LearnedTone> signal(kept.begin() + first, kept.end());
-  if (signal.size() > MAX_LEARNED_NOTES)
-    return "the signal has " + std::to_string(signal.size()) + " tones, at most " +
-           std::to_string(MAX_LEARNED_NOTES) + " fit";
 
-  // Tones closer than one bin are one channel on the device: give them their
-  // mean frequency. Chaining on the previous tone keeps the means of two
-  // groups at least one bin apart.
-  std::vector<size_t> order(signal.size());
-  for (size_t i = 0; i < order.size(); i++)
-    order[i] = i;
-  std::sort(order.begin(), order.end(),
-            [&signal](size_t a, size_t b) { return signal[a].freq_hz < signal[b].freq_hz; });
-  std::vector<float> canon(signal.size());
-  size_t groups = 0;
-  for (size_t i = 0; i < order.size();) {
-    size_t j = i + 1;
-    double sum = signal[order[i]].freq_hz;
-    while (j < order.size() && signal[order[j]].freq_hz - signal[order[j - 1]].freq_hz < bin_hz(cfg))
-      sum += signal[order[j++]].freq_hz;
-    const float f = std::round(static_cast<float>(sum / (j - i)));
-    for (size_t k = i; k < j; k++)
-      canon[order[k]] = f;
-    groups++;
-    i = j;
+  // Plays: runs of tones split by pauses longer than base.max_gap_ms.
+  std::vector<Play> plays;
+  for (const LearnedTone &t : kept) {
+    if (plays.empty() || t.gap_ms > base.max_gap_ms)
+      plays.emplace_back();
+    plays.back().push_back(t);
   }
-
-  Profile p{base.name, {}, base.max_gap_ms, base.cooldown_ms};
-  uint32_t lo = UINT32_MAX;
-  uint32_t hi = 0;
-  uint32_t max_gap = 0;
-  for (size_t i = 0; i < signal.size(); i++) {
-    lo = std::min(lo, window_min(signal[i].duration_ms));
-    hi = std::max(hi, window_max(signal[i].duration_ms));
-    if (i > 0)
-      max_gap = std::max(max_gap, signal[i].gap_ms);
+  const Play &last = plays.back();
+  if (last.size() > MAX_LEARNED_NOTES)
+    return "the signal has " + std::to_string(last.size()) + " tones, at most " + std::to_string(MAX_LEARNED_NOTES) +
+           " fit";
+  if (plays.size() < 2)
+    return "heard once: " + describe_play(last, base, cfg) + "; play it again";
+  // An earlier play must agree with the last one, so one bad hearing cannot
+  // become the profile. Any earlier play will do: a key beep between two
+  // plays does not spoil them.
+  for (size_t i = plays.size() - 1; i-- > 0;) {
+    if (plays_agree(plays[i], last, cfg))
+      return build_profile(plays[i], last, base, cfg, out);
   }
-  for (size_t i = 0; i < signal.size(); i++) {
-    // One frequency: one window that fits every beep, like the `beeps` shorthand.
-    if (groups == 1)
-      p.notes.push_back(Note{canon[i], lo, hi});
-    else
-      p.notes.push_back(Note{canon[i], window_min(signal[i].duration_ms), window_max(signal[i].duration_ms)});
-  }
-  p.max_gap_ms = std::max(base.max_gap_ms, ceil_to(1.5f * max_gap, 100));
-
-  for (const Note &n : p.notes) {
-    if (n.freq_hz < MIN_FREQUENCY || n.freq_hz > max_frequency(cfg)) {
-      char buf[96];
-      std::snprintf(buf, sizeof buf, "a tone at %.0f Hz is outside %.0f-%.0f Hz", n.freq_hz, MIN_FREQUENCY,
-                    max_frequency(cfg));
-      return buf;
-    }
-  }
-  *out = std::move(p);
-  return "";
+  return "plays differ: " + describe_play(plays[plays.size() - 2], base, cfg) + " / " + describe_play(last, base, cfg) +
+         "; play it again";
 }
 
 std::string check_profiles(const std::vector<Profile> &profiles, const DetectorConfig &cfg) {
