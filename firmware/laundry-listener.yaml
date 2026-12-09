@@ -94,6 +94,12 @@ wifi:
 
 captive_portal:
 
+# Local page with the learn mode switch, sensors and live logs, for setups
+# without Home Assistant: http://laundry-listener.local
+web_server:
+  port: 80
+  version: 3
+
 http_request:
   timeout: 10s
 
