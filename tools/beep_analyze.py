@@ -25,6 +25,8 @@ HOP_S = 0.004  # time step between windows
 MAX_DRIFT = 0.03  # relative frequency change that starts a new tone
 BRIDGE_HOPS = 2  # dropouts bridged inside one tone
 MIN_TONE_S = 0.03
+MAX_HARMONIC = 3  # a tone at 2x or 3x the next one, just before it, may be its attack
+ATTACK_S = 0.048  # how close before the next tone such an attack ends (the firmware's 3 frames)
 
 
 @dataclass
@@ -100,7 +102,7 @@ def find_tones(x: np.ndarray, rate: int, min_level: float, min_tonality: float) 
         start, end = _edges(mags[:, round(f * n / rate)], g, n // hop)
         if (end - start) * hop / rate >= MIN_TONE_S:
             tones.append(Tone(f, start * hop / rate, (end - start) * hop / rate))
-    return tones
+    return fold_attacks(tones)
 
 
 def _edges(amp: np.ndarray, frames: list[int], reach: int) -> tuple[float, float]:
@@ -128,6 +130,29 @@ def _edges(amp: np.ndarray, frames: list[int], reach: int) -> tuple[float, float
             t -= 1
     end = t + (amp[t] - half) / (amp[t] - amp[t + 1]) if t + 1 < len(amp) and amp[t] > amp[t + 1] else float(t)
     return start, end
+
+
+def fold_attacks(tones: list[Tone]) -> list[Tone]:
+    """Fold a short harmonic that starts just before a note into that note.
+
+    A click at a note's start can make its 2nd or 3rd harmonic the loudest
+    peak for a moment, before the fundamental settles. Same rule as
+    fold_attacks in the firmware.
+    """
+    out: list[Tone] = []
+    i = 0
+    while i < len(tones):
+        t = tones[i]
+        if i + 1 < len(tones):
+            n = tones[i + 1]
+            harmonic = any(abs(t.freq_hz - h * n.freq_hz) <= MAX_DRIFT * h * n.freq_hz for h in range(2, MAX_HARMONIC + 1))
+            if harmonic and t.start_s <= n.start_s and n.start_s - _end(t) <= ATTACK_S and t.duration_s < n.duration_s:
+                out.append(Tone(n.freq_hz, t.start_s, max(_end(t), _end(n)) - t.start_s))
+                i += 2
+                continue
+        out.append(t)
+        i += 1
+    return out
 
 
 def split_signals(tones: list[Tone], split_s: float) -> list[list[Tone]]:

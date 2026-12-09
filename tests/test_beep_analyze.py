@@ -110,6 +110,21 @@ def close_frequencies_stay_a_bin_apart() -> None:
     check(freqs == [1041], f"the three tones merge into one frequency, got {freqs}")
 
 
+def harmonic_attack_folds_into_note() -> None:
+    """A short 2x harmonic just before a beep is that beep's attack, not a
+    note of its own (a Bosch dryer heard close up did this)."""
+    print("harmonic attack")
+    sys.path.insert(0, str(TOOL.parent))
+    import beep_analyze as ba
+
+    tones = [ba.Tone(4790.0, 1.0, 0.13), ba.Tone(2395.0, 1.024, 1.0), ba.Tone(2395.0, 3.0, 1.0)]
+    folded = ba.fold_attacks(tones)
+    check(len(folded) == 2 and all(t.freq_hz == 2395.0 for t in folded), f"attack folded, got {folded}")
+    check(abs(folded[0].start_s - 1.0) < 1e-9 and abs(folded[0].duration_s - 1.024) < 1e-9, "note starts at the attack")
+    melody = [ba.Tone(4790.0, 1.0, 0.3), ba.Tone(2395.0, 1.5, 0.3)]
+    check(ba.fold_attacks(melody) == melody, "a harmonic after a real pause stays a note")
+
+
 def help_works() -> None:
     print("--help")
     out = subprocess.run([sys.executable, str(TOOL), "--help"], capture_output=True, text=True)
@@ -126,6 +141,7 @@ def main() -> int:
         melody(tmp)
         silence_has_no_tones(tmp)
         close_frequencies_stay_a_bin_apart()
+        harmonic_attack_folds_into_note()
         help_works()
     print(f"{failures} failure(s)")
     return 1 if failures else 0
