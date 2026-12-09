@@ -426,10 +426,13 @@ namespace {
 uint32_t floor_to(float v, uint32_t step) { return v <= 0.0f ? 0 : static_cast<uint32_t>(v / step) * step; }
 uint32_t ceil_to(float v, uint32_t step) { return static_cast<uint32_t>(std::ceil(v / step)) * step; }
 
-// Duration window: 0.7x to 1.3x the measured length, plus two frames of slack
-// because detection measures in 16 ms frames.
-uint32_t window_min(uint32_t ms) { return std::max<uint32_t>(30, floor_to(0.7f * ms - 32.0f, 10)); }
-uint32_t window_max(uint32_t ms) { return ceil_to(1.3f * ms + 32.0f, 10); }
+// Duration window: 0.5x to 2x the measured length, plus two frames of slack
+// because detection measures in 16 ms frames. Wide on purpose: how long a
+// ringing note stays above the detection threshold depends on the room and
+// the distance (one chime's last note lasted 210 ms in a clean recording and
+// 370 ms in a room), and the order of the notes is what tells signals apart.
+uint32_t window_min(uint32_t ms) { return std::max<uint32_t>(30, floor_to(0.5f * ms - 32.0f, 10)); }
+uint32_t window_max(uint32_t ms) { return ceil_to(2.0f * ms + 32.0f, 10); }
 
 }  // namespace
 

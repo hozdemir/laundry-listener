@@ -232,7 +232,7 @@ void learned_beeps_profile_detects_signal() {
   for (const beep::Note &n : p.notes) {
     CHECK(std::fabs(n.freq_hz - 2700.0f) <= 40.0f);
     CHECK(n.freq_hz == p.notes[0].freq_hz && n.min_ms == p.notes[0].min_ms && n.max_ms == p.notes[0].max_ms);
-    CHECK(n.min_ms <= 220 && n.max_ms >= 380 && n.max_ms <= 450);
+    CHECK(n.min_ms <= 150 && n.max_ms >= 600 && n.max_ms <= 700);
   }
   CHECK(p.max_gap_ms == 1500);
   CHECK(beep::describe(p).rfind("3 x 27", 0) == 0);
@@ -299,7 +299,7 @@ void learned_gapless_chime_detected() {
 // loud second note that drops 20 dB after 110 ms and rings out. A faint room
 // tone follows. Learn mode must find two notes, and the profile must detect
 // the chime but not a lone beep at the second note's pitch.
-Audio washer_chime(uint32_t seed) {
+Audio washer_chime(uint32_t seed, double ring_s = 0.12) {
   Audio a;
   a.silence(500);
   const size_t n1 = static_cast<size_t>(0.25 * FS);
@@ -318,10 +318,10 @@ Audio washer_chime(uint32_t seed) {
                                                   0.28 * std::sin(2.0 * PI * 5580.0 * t)) +
                                      0.016 * side * std::sin(2.0 * PI * 2240.0 * t)));
   }
-  const size_t n2 = static_cast<size_t>(0.45 * FS);
+  const size_t n2 = static_cast<size_t>((0.33 + 3.0 * ring_s) * FS);
   for (size_t i = 0; i < n2; i++) {
     const double t = i / FS;
-    const double env = t < 0.11 ? 0.12 : 0.012 * std::exp(-(t - 0.11) / 0.12);
+    const double env = t < 0.11 ? 0.12 : 0.012 * std::exp(-(t - 0.11) / ring_s);
     a.x.push_back(static_cast<float>(env * (std::sin(2.0 * PI * 2485.0 * t) + 0.05 * std::sin(2.0 * PI * 4970.0 * t))));
   }
   a.silence(80).tone(800, 100, 0.002).silence(2000);
@@ -341,6 +341,8 @@ void learned_warbling_chime_detected() {
   std::printf("  warbling chime: %s\n", beep::describe(p).c_str());
   CHECK(run({p}, a).fired == Fired{0});
   CHECK(run({p}, washer_chime(12)).fired == Fired{0});
+  // In a reverberant room the last note rings on for twice as long.
+  CHECK(run({p}, washer_chime(13, 0.24)).fired == Fired{0});
   Audio lone;
   lone.silence(500).tone(2485, 110, 0.12).silence(2000);
   CHECK(run({p}, lone).fired.empty());

@@ -150,7 +150,7 @@ def _ms(seconds: float, step: int = 10, up: bool = False) -> int:
 
 
 def profile_yaml(tones: list[Tone], name: str) -> str:
-    """Duration window: 0.7x to 1.3x the measured length, plus two device
+    """Duration window: 0.5x to 2x the measured length, plus two device
     frames of slack because the firmware measures in 16 ms frames."""
     # Frequencies closer than one device bin are the same channel there.
     # Chaining on the previous frequency, not the group's first, keeps the
@@ -164,7 +164,7 @@ def profile_yaml(tones: list[Tone], name: str) -> str:
     canon = {f: round(float(np.mean(g))) for g in groups for f in g}
 
     def window(t: Tone) -> tuple[int, int]:
-        return max(30, _ms(0.7 * t.duration_s - 0.032)), _ms(1.3 * t.duration_s + 0.032, up=True)
+        return max(30, _ms(0.5 * t.duration_s - 0.032)), _ms(2.0 * t.duration_s + 0.032, up=True)
 
     gaps = [b.start_s - _end(a) for a, b in zip(tones, tones[1:])]
     max_gap = max(1500, _ms(1.5 * max(gaps), 100, up=True)) if gaps else 1500
