@@ -46,27 +46,41 @@ details in the page that opens.
 ## Teach it your machines
 
 The `washer_*` and `dryer_*` values in `firmware/laundry-listener.yaml` are
-placeholders. Replace them with your machines' real beeps.
+placeholders. Teach the device the real beeps with learn mode, or enter them
+in the YAML from a phone recording.
 
 ### With learn mode
 
 1. Place the device where it will live, next to the machines. Mount it
    upright with the USB-C end facing down and the lid facing into the room.
 2. Open the device's page at `http://laundry-listener.local`. It shows the
-   live log and the switches. You can also run
-   `.venv/bin/esphome logs firmware/laundry-listener.yaml`.
-3. Turn on the **Learn mode** switch, on the device's page or in Home
-   Assistant.
+   live log, the switches and the buttons. Everything below also works from
+   Home Assistant.
+3. Turn on the **Learn mode** switch.
 4. Make the washer beep. Most machines beep when you press a button, but the
    end-of-cycle signal is often different, so wait for a real cycle end if you
-   can.
-5. Read the lines that learn mode logs:
+   can. The log shows one line per tone:
 
    ```
    [beep_detector] learn: tone 2734 Hz, 412 ms, gap 588 ms
    ```
 
-6. Repeat for the dryer, then turn **Learn mode** off.
+5. Check **Learned signal**. It shows the last signal as the profile it would
+   become, for example `3 x 2734 Hz, 250-570 ms` or
+   `3 notes: 2093 2637 3136 Hz`. If it shows too many or too few beeps, wait
+   for the next signal: only the beeps after the last long pause count.
+6. Press **Save learned as Washer**. **Washer profile** now ends in
+   `(learned)` and the device uses it at once.
+7. Repeat for the dryer, then turn **Learn mode** off.
+
+The learned profiles are kept in flash and survive reboots and firmware
+updates. They replace the YAML values of the machine with the same name, so
+renaming a machine in the YAML drops its learned profile. **Forget learned
+Washer** brings the YAML values back.
+
+If the save fails, the log says why. The most common reason is that the two
+machines beep less than 62.5 Hz apart, so the device cannot tell them apart.
+In that case, keep one profile and give it a name like `Laundry`.
 
 ### With a phone recording
 
@@ -80,19 +94,22 @@ placeholders. Replace them with your machines' real beeps.
 
 The analyzer prints each tone and a ready-made profile.
 
-### Enter the values
+### Enter the values by hand
 
-Set these substitutions for each machine at the top of
+To put a profile in the YAML instead, for example from a phone recording or
+to share it, set these substitutions for each machine at the top of
 `firmware/laundry-listener.yaml`:
 
 | Substitution | Value |
 |---|---|
-| `washer_frequency` | The logged frequency, for example `2734Hz`. |
+| `washer_frequency` | The frequency, for example `2734Hz`. |
 | `washer_beeps` | How many beeps the signal has. |
-| `washer_min_duration` | About 0.7 × the logged length. |
-| `washer_max_duration` | About 1.3 × the logged length, plus 30 ms. |
+| `washer_min_duration` | About 0.7 × the beep length. |
+| `washer_max_duration` | About 1.3 × the beep length, plus 30 ms. |
 
 The dryer uses the same keys with `dryer_`. Flash again after you edit them.
+A learned profile wins over these values: press **Forget learned ...** to use
+them.
 
 The two frequencies must be at least 62.5 Hz apart. If they are closer,
 `esphome config` fails with a message that says so. In that case the device

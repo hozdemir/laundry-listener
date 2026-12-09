@@ -137,8 +137,34 @@ it. The crossing rate alone would not be enough: white noise keeps a fairly
 steady rate from frame to frame. A frame whose frequency moves by more than 3%
 starts a new tone, so a melody without pauses still logs one line per note. The
 duration and gap come from the first and last crossing, so they are accurate to
-a period, not to a frame. Copy the frequency and timing into a profile and turn
-learn mode off.
+a period, not to a frame.
+
+### Saving a learned profile
+
+The component keeps the tones of the current learn session. **Save learned as
+...** turns the last signal into a profile, using the same rules as
+`tools/beep_analyze.py`:
+
+- The last signal is the run of tones after the last pause longer than the
+  profile's `max_gap`, so a button beep a few seconds earlier is left out.
+- Tones less than one bin apart get their mean frequency. If all tones share
+  one frequency, every note gets one duration window that fits them all, like
+  the `beeps` shorthand. A melody keeps one window per note.
+- The duration window runs from 0.7x the length minus 32 ms (at least 30 ms)
+  to 1.3x plus 32 ms. The 32 ms are two frames of slack for the frame-based
+  measurement.
+- `max_gap` becomes 1.5x the longest gap, if that is more than the YAML value.
+
+The profile must pass the same checks as the YAML: notes between 200 Hz and
+7750 Hz, at most 16 notes, and no two frequencies closer than one bin across
+all profiles. A save that fails logs why and changes nothing.
+
+A learned profile is stored in flash (NVS) under a key hashed from the profile
+name and replaces the YAML profile of that name. Name and cooldown still come
+from YAML. **Forget learned ...** brings the YAML values back. At boot, a
+stored profile that clashes with the current YAML is skipped with a warning
+and stays in flash. Saving or forgetting rebuilds the detector, so a signal
+that is half heard at that moment is lost.
 
 You can also record the beep with a phone and run
 `tools/beep_analyze.py recording.wav`. The script prints the tones it finds and

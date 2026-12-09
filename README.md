@@ -52,9 +52,10 @@ machines can hear both, and tell them apart by pitch and rhythm.
   <tr>
     <td valign="top">
       <h3>👂 Learns your machines</h3>
-      Turn on <b>Learn mode</b>, let the machine beep, and copy the logged
-      frequency and timing. Or record the beep with a phone and let
-      <code>tools/beep_analyze.py</code> write the profile for you.
+      Turn on <b>Learn mode</b>, let the machine beep, and press
+      <b>Save</b>. The profile is kept on the device, no reflash needed. Or
+      record the beep with a phone and let <code>tools/beep_analyze.py</code>
+      write the profile for you.
     </td>
     <td valign="top">
       <h3>🛟 Does not miss the end</h3>
@@ -146,24 +147,16 @@ cp firmware/secrets.example.yaml firmware/secrets.yaml   # then fill it in
 .venv/bin/esphome run firmware/laundry-listener.yaml
 ```
 
-Open `http://laundry-listener.local`, turn on **Learn mode**, and let each
-machine beep. The log shows lines like this:
+Open `http://laundry-listener.local` and teach it each machine:
 
-```
-[beep_detector] learn: tone 2734 Hz, 412 ms, gap 588 ms
-```
+1. Turn on **Learn mode**.
+2. Let the washer beep. **Learned signal** shows what it heard, for example
+   `3 x 2734 Hz, 250-570 ms`.
+3. Press **Save learned as Washer**. **Washer profile** now ends in
+   `(learned)`.
+4. Repeat for the dryer, then turn **Learn mode** off.
 
-Put the values into the substitutions at the top of
-`firmware/laundry-listener.yaml`:
-
-```yaml
-substitutions:
-  washer_name: Washer
-  washer_frequency: 2734Hz
-  washer_beeps: "3"
-  washer_min_duration: 290ms   # about 0.7 × the logged length
-  washer_max_duration: 570ms   # about 1.3 × the logged length + 30 ms
-```
+The profiles are kept in flash, so they survive reboots and firmware updates.
 
 The [setup guide](docs/setup.md) covers each step, including melody
 profiles and tuning the fallback.
