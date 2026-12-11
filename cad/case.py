@@ -53,7 +53,7 @@ USB_OVERHANG = 1.5   # how far the receptacle sticks out past the PCB edge. meas
 USB_Y_OFFSET = 0.0   # receptacle centre offset from the PCB centre line. guess
 
 # --- Boards: INMP441 microphone module ---------------------------------------
-MIC_SHAPE = "round"  # "round" or "square": the pocket fits both, this sets the proxy
+MIC_SHAPE = "round"  # "round" or "square": sets the pocket shape and the proxy
 MIC_SIZE = 14.0      # diameter (round) or side (square). measured
 MIC_T = 1.6          # PCB thickness. measured
 MIC_CORNER_R = 1.0   # corner radius of square modules. guess
@@ -457,18 +457,22 @@ def build_lid(L):
             lid = lid.union(bump.intersect(outside))
 
     # Mic pocket: a rim that locates the module, open toward the board.
-    pr = p.MIC_CORNER_R + p.FIT
-    rim = cbox(L.mic_cx, L.mic_cy, L.z_mic_back, L.pocket + 2 * p.MIC_RIM_T,
-               L.pocket + 2 * p.MIC_RIM_T, L.z_lid + 0.01, pr + p.MIC_RIM_T)
+    # A round module gets a round pocket; a square one a square pocket.
+    def pocket_shape(z0, size, z1, grow=0.0):
+        if p.MIC_SHAPE == "round":
+            return cyl(L.mic_cx, L.mic_cy, z0, size, z1 - z0)
+        r = p.MIC_CORNER_R + p.FIT + grow
+        return cbox(L.mic_cx, L.mic_cy, z0, size, size, z1, r)
+
+    rim = pocket_shape(L.z_mic_back, L.pocket + 2 * p.MIC_RIM_T, L.z_lid + 0.01, p.MIC_RIM_T)
     lid = lid.union(rim.intersect(box(f, f, 0, L.in_x - f, L.in_y - f, L.z_top)))
-    lid = lid.cut(cbox(L.mic_cx, L.mic_cy, L.z_mic_back - 1, L.pocket, L.pocket, L.z_lid, pr))
+    lid = lid.cut(pocket_shape(L.z_mic_back - 1, L.pocket, L.z_lid))
     if p.MIC_RIBS:
         rib_r = 0.6
         reach = p.MIC_SIZE / 2 + p.MIC_RIB_FIT + rib_r  # rib axis distance from the mic centre
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             lid = lid.union(cyl(L.mic_cx + dx * reach, L.mic_cy + dy * reach, L.z_mic_back,
-                                2 * rib_r, p.MIC_T).intersect(
-                cbox(L.mic_cx, L.mic_cy, 0, L.pocket + 0.01, L.pocket + 0.01, L.z_top)))
+                                2 * rib_r, p.MIC_T).intersect(pocket_shape(0, L.pocket + 0.01, L.z_top)))
 
     # Hold-down: a block over the board's far corner on the side without wires
     # (the wires run along the other long edge to the mic), and a pad over the
