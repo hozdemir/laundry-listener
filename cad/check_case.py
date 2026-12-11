@@ -22,6 +22,7 @@ VARIANTS = [
     {"WALL": 2.4, "RABBET_W": 1.2},
     {"RABBET_H": 1.5, "HOLD_DOWN": False, "EDGE_R": 0.0, "CORNER_R": 2.0},
     {"MAGNETS": False},
+    {"MAGNET_RIBS": False, "MAGNET_D": 10.0, "MAGNET_H": 2.0},
     {"MIC_SHAPE": "square"},
     {"GASKET_T": 0.0, "SCREW": False, "LED_HOLE": False, "SNAP": False, "PORT_CHAMFER": 0.0},
     {"ESP_T": 0.8, "FIT": 0.3, "LID_FIT": 0.3, "USB_OVERHANG": 1.0, "WALL": 2.4,
@@ -147,6 +148,12 @@ def run(label, L, parts, base, lid):
         for k in ("magnet1", "magnet2"):
             zb = proxies[k].BoundingBox().zmin
             c.check(abs(zb - p.MAGNET_SKIN) < EPS_LEN, f"{k} sits {zb:.2f} mm above the back face")
+            # Sideways, the nearest plastic at mid height: the ribs, or the pocket wall without them.
+            m = proxies[k].BoundingBox()
+            mid = cq.Solid.makeCylinder(p.MAGNET_D / 2, 0.5, cq.Vector(m.center.x, m.center.y, m.zmin + 1.5))
+            side = distance(mid, base)
+            want = p.MAGNET_RIB_FIT if p.MAGNET_RIBS else p.MAGNET_FIT
+            c.check(abs(side - want) < 0.01, f"{k} is held {side:.3f} mm from the plastic sideways (configured {want})")
 
     # Brim-free printing: each part stands on one flat face that covers most of
     # its footprint, and the vertical corners are round.

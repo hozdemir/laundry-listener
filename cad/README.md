@@ -105,9 +105,14 @@ edit `case.py`.
    microphone chip) and keep the front flat. About 40 mm of thin silicone
    wire is enough.
 2. **Mount the base** if you use a screw or magnets. Screw it down with an M3
-   countersunk screw from inside before the board goes in, or glue two
+   countersunk screw from inside before the board goes in, or press two
    8 × 4 mm magnets into the pockets from inside with the same pole facing
-   out. With double-sided tape, stick it on at the end; the back is flat.
+   out. No glue: four ribs in each pocket grip the magnet, and the steel the
+   case sticks to pulls the magnet against the back, not out of the pocket.
+   Start the magnet in the rib-free top of the pocket and push it down with a
+   flat tool until it bottoms out. The two magnets repel each other, so hold
+   the first one down while you press in the second. With double-sided tape,
+   stick it on at the end; the back is flat.
 3. **Place the board.** Tilt the board, push the USB-C receptacle into the
    hole in the end wall, and lay the board flat on its two ledges. The far
    end of the board rests against the magnet slab, which stops it sliding.
@@ -130,5 +135,8 @@ These values are guesses. Check them on your boards with calipers:
 - `ESP_PARTS_H`, `ESP_LEDGE`: tallest part on top, and that the bottom is
   clear 1.2 mm in from each short edge.
 - `MIC_SIZE`, `MIC_SHAPE`: your INMP441 module's outline.
+- `MAGNET_D`, `MAGNET_H`: your magnets. If they go in too hard or fall out,
+  change `MAGNET_RIB_FIT` by 0.05 mm, up for looser, down for tighter; a
+  printer that makes holes smaller than drawn needs it looser.
 - `USB_W`, `USB_H`: the receptacle's outline. The hole is this plus
   `PORT_FIT` on each side.

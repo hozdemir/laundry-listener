@@ -18,6 +18,7 @@ from the back face. X=0, Y=0 is the inside corner of the cavity at the USB-C
 end. Mounted, the case stands upright with the USB-C end down.
 """
 
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -114,12 +115,15 @@ SCREW = True         # M3 countersunk screw hole through the floor
 SCREW_D = 3.4        # clearance hole
 SCREW_HEAD_D = 6.4   # countersink top diameter (90 degrees)
 SCREW_BOSS_D = 8.0   # floor is thickened here, under the board
-MAGNETS = True       # two round magnet pockets, glue the magnets in from inside
+MAGNETS = True       # two round magnet pockets, magnets pressed in from inside
 MAGNET_D = 8.0       # two magnets in a row under the microphone
 MAGNET_H = 4.0
 MAGNET_FIT = 0.15    # radial clearance
 MAGNET_SKIN = 0.6    # plastic between magnet and the back face
 MAGNET_WALL = 1.0    # wall around each magnet pocket
+MAGNET_RIBS = True   # crush ribs that hold the magnets without glue
+MAGNET_RIB_FIT = 0.05  # gap left by the ribs (printed holes shrink, so this grips)
+MAGNET_LEAD_IN = 0.8 # rib-free top of the pocket, so a magnet starts in straight
 
 # =============================================================================
 # Below this line you should not need to change anything.
@@ -385,6 +389,20 @@ def build_base(L):
         base = base.union(box(L.x_slab, -0.01, p.FLOOR - 0.01, L.in_x + 0.01, L.in_y + 0.01, L.z_plinth))
         for x in L.magnet_xs:
             base = base.cut(cyl(x, L.mic_cy, p.MAGNET_SKIN, p.MAGNET_D + 2 * p.MAGNET_FIT, L.z_plinth))
+            if p.MAGNET_RIBS:
+                # Four ribs press the magnet in its pocket, as in the mic
+                # pocket. The steel the case sticks to pulls each magnet
+                # against the skin, so the ribs only keep it from falling out
+                # inside. The top is left free as a lead-in.
+                rib_r = 0.6
+                reach = p.MAGNET_D / 2 + p.MAGNET_RIB_FIT + rib_r
+                pocket = cyl(x, L.mic_cy, p.MAGNET_SKIN - 0.01, p.MAGNET_D + 2 * p.MAGNET_FIT + 0.01,
+                             L.z_plinth - p.MAGNET_SKIN + 0.02)
+                h = L.z_plinth - p.MAGNET_LEAD_IN - p.MAGNET_SKIN
+                for k in range(4):
+                    a = math.pi / 4 + k * math.pi / 2  # diagonal, clear of the neighbour pocket
+                    rib = cyl(x + reach * math.cos(a), L.mic_cy + reach * math.sin(a), p.MAGNET_SKIN, 2 * rib_r, h)
+                    base = base.union(rib.intersect(pocket))
 
     if p.SCREW:
         sx = (L.board_x0 + L.board_x1) / 2
