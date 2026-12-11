@@ -172,6 +172,22 @@ void last_note_may_ring_on() {
   CHECK(run({beeps_profile("Single", 2569, 1, 70, 510)}, lone).fired.empty());
 }
 
+// Debug mode skips the cooldown, so the same signal can be tested again and again.
+void debug_mode_repeats_detection() {
+  Audio a;
+  a.silence(500).beeps(2700, 3, 300, 300).silence(2000).beeps(2700, 3, 300, 300).silence(2000);
+  const std::vector<beep::Profile> profiles{beeps_profile("Washer", 2700, 3, 200, 500)};
+  CHECK(run(profiles, a).fired == Fired{0});
+
+  beep::Detector det(beep::DetectorConfig{}, profiles);
+  Fired fired;
+  det.on_detected([&](size_t i) { fired.push_back(i); });
+  det.set_debug_mode(true);
+  const std::vector<int16_t> pcm = a.pcm();
+  det.feed(pcm.data(), pcm.size());
+  CHECK((fired == Fired{0, 0}));
+}
+
 void gap_longer_than_max_gap_resets() {
   Audio spread;
   spread.silence(500).beeps(2700, 3, 300, 2000).silence(2000);
@@ -481,6 +497,7 @@ const Test TESTS[] = {
     {"noise_and_drum_never_detected", noise_and_drum_never_detected},
     {"too_short_and_too_long_rejected", too_short_and_too_long_rejected},
     {"last_note_may_ring_on", last_note_may_ring_on},
+    {"debug_mode_repeats_detection", debug_mode_repeats_detection},
     {"gap_longer_than_max_gap_resets", gap_longer_than_max_gap_resets},
     {"melody_detected_in_order_only", melody_detected_in_order_only},
     {"cooldown_suppresses_then_expires", cooldown_suppresses_then_expires},

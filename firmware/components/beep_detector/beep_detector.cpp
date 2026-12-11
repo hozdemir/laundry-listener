@@ -145,6 +145,13 @@ void BeepDetector::set_learn_mode(bool on) {
   ESP_LOGI(TAG, "Learn mode %s", on ? "on" : "off");
 }
 
+void BeepDetector::set_debug_mode(bool on) {
+  this->debug_mode_ = on;
+  if (this->detector_ != nullptr)
+    this->detector_->set_debug_mode(on);
+  ESP_LOGI(TAG, "Debug mode %s: %s", on ? "on" : "off", on ? "no cooldown" : "cooldown applies");
+}
+
 bool BeepDetector::save_learned(const std::string &profile_name) {
   const int i = this->find_profile_(profile_name);
   if (i < 0) {
@@ -228,6 +235,7 @@ void BeepDetector::build_detector_() {
     this->publish_learned_();
   });
   this->detector_->set_learn_mode(this->learn_mode_);
+  this->detector_->set_debug_mode(this->debug_mode_);
 
   for (size_t i = 0; i < this->profile_sensors_.size(); i++) {
     if (this->profile_sensors_[i] == nullptr)

@@ -83,6 +83,11 @@ updates. They replace the YAML values of the machine with the same name, so
 renaming a machine in the YAML drops its learned profile. **Forget learned
 Washer** brings the YAML values back.
 
+To test a profile, turn on **Debug mode** and play the signal. Normally a
+machine notifies once and then ignores its signal for `cooldown` (10
+minutes); in debug mode every play is detected and notifies again. Debug
+mode turns itself off on a reboot.
+
 If the save fails, the log says why. The most common reason is that the two
 machines beep less than 62.5 Hz apart, so the device cannot tell them apart.
 In that case, keep one profile and give it a name like `Laundry`.

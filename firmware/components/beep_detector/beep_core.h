@@ -127,6 +127,8 @@ class PatternMatcher {
   PatternMatcher(const Profile &profile, std::vector<uint8_t> note_channels);
   // Returns true when this tone completes the profile.
   bool on_tone(const ToneEvent &ev);
+  // Skips the cooldown, so the same signal fires every time it is heard.
+  void set_ignore_cooldown(bool on) { this->ignore_cooldown_ = on; }
 
  private:
   enum class State : uint8_t { Idle, InProgress, Cooldown };
@@ -138,6 +140,7 @@ class PatternMatcher {
   std::vector<uint8_t> note_channels_;
   uint32_t channel_mask_{0};
   State state_{State::Idle};
+  bool ignore_cooldown_{false};
   size_t next_note_{0};       // valid in InProgress
   uint32_t last_end_ms_{0};   // valid in InProgress
   uint32_t fired_ms_{0};      // valid in Cooldown
@@ -204,6 +207,9 @@ class Detector {
   void on_learn(LearnCallback cb) { this->on_learn_ = std::move(cb); }
   void set_learn_mode(bool on);
   bool learn_mode() const { return this->learn_mode_; }
+  // Debug mode: no cooldown, so one signal can be played and detected again
+  // and again while testing.
+  void set_debug_mode(bool on);
 
   void feed(const int16_t *samples, size_t count);
 

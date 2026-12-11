@@ -45,6 +45,8 @@ class BeepDetector : public Component {
   void set_learned_sensor(text_sensor::TextSensor *sensor) { this->learned_sensor_ = sensor; }
 
   void set_learn_mode(bool on);
+  // No cooldown while on, so a signal can be tested again and again.
+  void set_debug_mode(bool on);
   // Makes the last signal heard in learn mode the named profile and keeps it
   // in flash. Returns false, and logs why, if it cannot.
   bool save_learned(const std::string &profile_name);
@@ -73,6 +75,7 @@ class BeepDetector : public Component {
   std::vector<Trigger<> *> triggers_;
   std::unique_ptr<beep::Detector> detector_;
   bool learn_mode_{false};
+  bool debug_mode_{false};
   bool has_detected_{false};
   uint32_t last_detected_ms_{0};
 

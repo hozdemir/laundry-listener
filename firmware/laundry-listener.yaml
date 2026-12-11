@@ -186,6 +186,17 @@ switch:
     turn_off_action:
       - lambda: id(detector).set_learn_mode(false);
       - light.turn_off: board_led
+  # For testing: no cooldown, so playing a signal again notifies again.
+  - platform: template
+    name: Debug mode
+    icon: mdi:bug-outline
+    entity_category: config
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    turn_on_action:
+      - lambda: id(detector).set_debug_mode(true);
+    turn_off_action:
+      - lambda: id(detector).set_debug_mode(false);
 
 # The SuperMini's blue LED (GPIO8, on when low) blinks slowly in learn mode.
 # GPIO8 is a strapping pin; driving it after boot is fine.

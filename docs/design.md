@@ -118,7 +118,7 @@ them apart.
 | `InProgress(k)` | tone matches note k | `InProgress(k+1)`, or fire at the last note |
 | `InProgress(k)` | tone on one of the profile's channels that does not match note k | reset, then handle the tone from `Idle` |
 | any | tone on a channel the profile does not use | unchanged |
-| `Cooldown` | until `cooldown` passes | `Cooldown` |
+| `Cooldown` | until `cooldown` passes (at once in debug mode) | `Cooldown` |
 
 The last row keeps the other machine's beeps from breaking a match in
 progress, as long as the two machines beep at different frequencies.

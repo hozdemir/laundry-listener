@@ -107,7 +107,8 @@ bool PatternMatcher::on_tone(const ToneEvent &ev) {
 
   switch (this->state_) {
     case State::Cooldown:
-      if (static_cast<int32_t>(ev.start_ms - this->fired_ms_) < static_cast<int32_t>(this->profile_->cooldown_ms))
+      if (!this->ignore_cooldown_ &&
+          static_cast<int32_t>(ev.start_ms - this->fired_ms_) < static_cast<int32_t>(this->profile_->cooldown_ms))
         return false;
       this->state_ = State::Idle;
       return this->start_(ev);
@@ -375,6 +376,11 @@ Detector::Detector(const DetectorConfig &config, std::vector<Profile> profiles)
     }
     this->matchers_.emplace_back(p, std::move(channels));
   }
+}
+
+void Detector::set_debug_mode(bool on) {
+  for (PatternMatcher &m : this->matchers_)
+    m.set_ignore_cooldown(on);
 }
 
 void Detector::set_learn_mode(bool on) {
