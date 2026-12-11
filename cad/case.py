@@ -42,19 +42,19 @@ ESP_PARTS_MARGIN = 2.5  # strip along each long edge with only pin pads. guess
 ESP_STANDOFF = 1.5   # gap under the PCB for solder joints. design choice
 ESP_LEDGE = 1.2      # width of the support ledges under both short edges. guess:
 #                      keep it clear of the USB-C shell solder legs underneath
-LED_X = 6.5          # blue LED (GPIO8) centre, from the USB-C edge. guess
-LED_Y = 4.5          # blue LED centre, from the long edge WITHOUT wires. guess
+LED_X = 7.0          # blue LED (GPIO8) centre, from the USB-C edge. measured
+LED_Y = 3.5          # blue LED centre, from the long edge WITHOUT wires. measured
 
 # --- Boards: USB-C receptacle on the SuperMini -------------------------------
 USB_W = 9.0          # receptacle width. measured (standard top-mount part)
 USB_H = 3.2          # receptacle height above the PCB top. measured
 USB_L = 7.4          # receptacle length along the board. measured
-USB_OVERHANG = 0.6   # how far the receptacle sticks out past the PCB edge. guess (0.5-1)
+USB_OVERHANG = 1.5   # how far the receptacle sticks out past the PCB edge. measured
 USB_Y_OFFSET = 0.0   # receptacle centre offset from the PCB centre line. guess
 
 # --- Boards: INMP441 microphone module ---------------------------------------
 MIC_SHAPE = "round"  # "round" or "square": the pocket fits both, this sets the proxy
-MIC_SIZE = 14.0      # diameter (round) or side (square). measured (vendor listings)
+MIC_SIZE = 14.0      # diameter (round) or side (square). measured
 MIC_T = 1.6          # PCB thickness. measured
 MIC_CORNER_R = 1.0   # corner radius of square modules. guess
 MIC_BACK_H = 1.2     # MEMS chip and solder joints on the back. guess
@@ -91,7 +91,8 @@ HOLD_BLOCK = 2.0     # side of each corner hold-down block (>= 5 lines of 0.4 mm
 # overmold stays outside, so the receptacle must sit close to the outer face:
 # the end wall is thinned to USB_WALL from inside where the board meets it.
 PORT_FIT = 0.3       # clearance around the receptacle in the hole
-USB_WALL = 0.8       # end wall left in front of the board (two 0.4 mm lines)
+USB_WALL = 1.6       # end wall left in front of the board: about USB_OVERHANG, so the
+#                      receptacle face sits just behind the outer face
 USB_MAX_RECESS = 1.0 # how far the receptacle face may sit behind the outer
 #                      face and still let a plug seat fully
 
@@ -109,6 +110,7 @@ WIRE_SPACE = 2.0     # free height under the mic module for the wires
 # --- LED ------------------------------------------------------------------------
 LED_HOLE = True      # hole in the lid above the blue status LED
 LED_HOLE_D = 1.5
+LED_CHAMFER = 0.6    # outside funnel, so the LED shows from an angle too
 
 # --- Mounting (the back face is always flat, ready for double-sided tape) -----
 SCREW = True         # M3 countersunk screw hole through the floor
@@ -491,6 +493,9 @@ def build_lid(L):
     if p.LED_HOLE:
         lx, ly = L.led_xy
         lid = lid.cut(cyl(lx, ly, L.z_board_top, p.LED_HOLE_D, L.z_top))
+        if p.LED_CHAMFER > 0:
+            lid = lid.cut(cone(lx, ly, L.z_top + 0.01, p.LED_HOLE_D + 2 * (p.LED_CHAMFER + 0.01), p.LED_HOLE_D,
+                               p.LED_CHAMFER + 0.01))
 
     # Clear the tongue on the end wall above the board, which reaches into the
     # wall pocket: in a low case the tongue would land on the board's parts.

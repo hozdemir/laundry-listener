@@ -4,7 +4,7 @@ A two-part printed case for the ESP32-C3 SuperMini and the INMP441
 microphone: a base that holds the board and a lid that holds the microphone.
 The lid snaps on; no screws are needed.
 
-Outside size with the default parameters: 45.7 × 22.5 × 12.2 mm.
+Outside size with the default parameters: 46.5 × 22.5 × 12.2 mm.
 
 The board and the microphone sit in a row along the case: the board at the
 USB-C end, the microphone at the other end. Mount the case upright on the
@@ -127,10 +127,14 @@ edit `case.py`.
 
 ## Measure before you print
 
-These values are guesses. Check them on your boards with calipers:
+These values vary between board makers. `LED_X`, `LED_Y`, `USB_OVERHANG` and
+`MIC_SIZE` were measured on the prototype's boards; check them on yours with
+calipers or a ruler:
 
 - `LED_X`, `LED_Y`: where the blue LED sits on your SuperMini.
 - `USB_OVERHANG`: how far the USB-C receptacle sticks out past the PCB edge.
+  Keep `USB_WALL` about the same, so the receptacle face sits just behind the
+  outer face; `case.py` stops with a message if it does not.
 - `ESP_T`: PCB thickness, 1.0 or 0.8 mm.
 - `ESP_PARTS_H`, `ESP_LEDGE`: tallest part on top, and that the bottom is
   clear 1.2 mm in from each short edge.
