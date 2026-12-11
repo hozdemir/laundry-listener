@@ -34,8 +34,8 @@ from OCP.TopAbs import TopAbs_REVERSED
 # =============================================================================
 
 # --- Boards: ESP32-C3 SuperMini ----------------------------------------------
-ESP_L = 22.52        # PCB length, USB-C end to far end. measured (vendor drawing)
-ESP_W = 18.0         # PCB width. measured (vendor drawing)
+ESP_L = 22.52        # PCB length, USB-C end to far end. measured (vendor drawing, prototype: 22.5)
+ESP_W = 18.0         # PCB width. measured (vendor drawing, prototype: 18.0)
 ESP_T = 1.0          # PCB thickness. measured on the prototype; some batches are 0.8
 ESP_PARTS_H = 3.0    # tallest part on top, USB-C excluded. measured (upper bound)
 ESP_PARTS_MARGIN = 2.5  # strip along each long edge with only pin pads. guess
