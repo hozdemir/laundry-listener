@@ -21,11 +21,6 @@ import case  # noqa: E402
 SIZE = (1400, 1000)
 BACKGROUND = ((0.97, 0.98, 1.0), (0.84, 0.88, 0.94))  # top, bottom
 EDGE_COLOR = (0.15, 0.18, 0.22)
-EXTRA_COLORS = {
-    "panel": (1.0, 1.0, 1.0),
-    "plug": (0.12, 0.12, 0.13),
-    "cable": (0.12, 0.12, 0.13),
-}
 
 
 def polydata(shape, tol=0.02):
@@ -129,17 +124,6 @@ def color(name):
     return case.COLORS["magnet" if name.startswith("magnet") else name]
 
 
-def cable(L):
-    """A USB-C plug and a short cable leaving the port, in case coordinates."""
-    p = L.p
-    x_out = -p.WALL - 0.2
-    plug = (cq.Workplane("YZ").center(L.usb_cy, L.usb_cz).rect(12.0, 6.0)
-            .extrude(16.0).translate((x_out - 16.0, 0, 0)).edges("|X").fillet(2.0))
-    wire = (cq.Workplane("YZ").center(L.usb_cy, L.usb_cz).circle(1.8)
-            .extrude(90.0).translate((x_out - 106.0, 0, 0)))
-    return plug, wire
-
-
 def main():
     L, parts = case.build()
     img = case.IMG_DIR
@@ -154,24 +138,6 @@ def main():
     items = [(s.translate(cq.Vector(0, 0, lift.get(n, 0.0))), color(n), n in ("base", "lid"))
              for n, s in shapes.items()]
     render(items, img / "render-exploded.png", (-1.0, -1.3, 0.75), zoom=1.0)
-
-    # 3. Mounted upright on the side of a machine, USB-C end down, cable hanging.
-    #    Rotating -90 degrees about Y turns +X (toward the far end) into up and
-    #    puts the back face against the panel.
-    plug, wire = cable(L)
-    rot = lambda s: s.rotate(cq.Vector(0, 0, 0), cq.Vector(0, 1, 0), -90)  # noqa: E731
-    panel = cq.Workplane("XY").box(3, 110, 150).translate((1.5, L.in_y / 2, 5)).val()
-    items = [
-        (panel, EXTRA_COLORS["panel"], False),
-        (rot(shapes["base"]), color("base"), True),
-        (rot(shapes["lid"]), color("lid"), True),
-        (rot(plug.val()), EXTRA_COLORS["plug"], False),
-        (rot(wire.val()), EXTRA_COLORS["cable"], False),
-    ]
-    case_bb = rot(shapes["base"]).fuse(rot(shapes["lid"])).BoundingBox()
-    frame = (case_bb.xmin - 5, case_bb.xmax + 5, case_bb.ymin - 8, case_bb.ymax + 8,
-             case_bb.zmin - 30, case_bb.zmax + 6)  # the case and the top of the cable
-    render(items, img / "render-mounted.png", (-1.0, -0.55, 0.3), zoom=1.0, frame=frame)
 
 
 if __name__ == "__main__":

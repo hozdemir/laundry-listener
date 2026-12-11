@@ -51,7 +51,6 @@ base keeps `WALL - RABBET_W` (1.0 mm) and the tongue is `RABBET_W - LID_FIT`
 | `check_case.py` | Proves the parts fit. Exits non-zero on failure. |
 | `render.py` | Draws the shaded pictures in `docs/images/render-*.png`. |
 | `out/case_base.stl`, `out/case_lid.stl` | Ready to slice. The lid is already flipped. |
-| `out/fit_test_ring.stl` | The top 4.5 mm of the base walls. Print it with a lid to try the snaps in minutes. |
 | `out/case_base.step`, `out/case_lid.step` | The parts for CAD, in assembled position. |
 | `out/case_assembly.step` | Base, lid, and simple models of both boards, magnets and gasket. |
 
@@ -98,7 +97,8 @@ edit `case.py`.
   already flipped, outside face down. Both stand on a flat face with round
   corners. The 1 mm edge rounding (`EDGE_R`) on the bed side stays near 45
   degrees, so it prints cleanly.
-- Try the lid on `fit_test_ring.stl` before printing the whole base. If the
+- `case.py` also writes `out/fit_test_ring.stl`, the top 4.5 mm of the base
+  walls. Print it with a lid to try the snaps in minutes. If the
   lid is too tight, raise `LID_FIT` by 0.05 mm. If it does not click or
   falls off, raise `SNAP_H` by 0.05 mm (up to 0.6) or move `SNAP_AT` toward
   the corners, where the walls are stiffer.
