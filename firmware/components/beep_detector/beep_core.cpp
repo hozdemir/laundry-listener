@@ -125,9 +125,15 @@ bool PatternMatcher::on_tone(const ToneEvent &ev) {
   return false;
 }
 
+// The last note of a multi-note profile may ring on past max_ms: a chime's
+// final note fades out over a time that depends on the room and the distance.
+// A one-note profile keeps its upper limit, or any long tone would fire it.
 bool PatternMatcher::matches_(size_t note, const ToneEvent &ev) const {
-  const Note &n = this->profile_->notes[note];
-  return ev.channel == this->note_channels_[note] && ev.duration_ms >= n.min_ms && ev.duration_ms <= n.max_ms;
+  const auto &notes = this->profile_->notes;
+  const Note &n = notes[note];
+  const bool open_end = notes.size() > 1 && note + 1 == notes.size();
+  return ev.channel == this->note_channels_[note] && ev.duration_ms >= n.min_ms &&
+         (open_end || ev.duration_ms <= n.max_ms);
 }
 
 bool PatternMatcher::start_(const ToneEvent &ev) {

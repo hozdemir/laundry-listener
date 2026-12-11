@@ -47,7 +47,10 @@ I2S mic ──► frames ──► ToneTracker (one per frequency) ──► Ton
 3. **PatternMatcher.** Each profile owns a small state machine that walks
    through the profile's notes. A matching tone advances it. A wrong tone or
    a gap longer than `max_gap` resets it. When the last note matches, the
-   profile fires and then ignores further matches for `cooldown`.
+   profile fires and then ignores further matches for `cooldown`. In a
+   profile of two or more notes, the last note only needs its minimum length:
+   a chime's final note rings out for as long as the room lets it, which in a
+   quiet room is far longer than when it was learned from a phone.
 4. **Notify.** The ESPHome YAML turns each match into Home Assistant, ntfy and
    Telegram messages.
 

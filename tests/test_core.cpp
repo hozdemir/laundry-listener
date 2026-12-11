@@ -153,6 +153,25 @@ void too_short_and_too_long_rejected() {
   CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, long_beeps).fired.empty());
 }
 
+// A chime's last note rings out for as long as the room lets it: on the real
+// machine it outlasts the window learned from a phone playing a recording.
+// So the last note of a multi-note profile has no upper limit. A one-note
+// profile keeps its limit, or any long tone would fire it.
+void last_note_may_ring_on() {
+  beep::Profile p{"Washer", {{1857, 80, 540}, {2569, 70, 510}}, 1500, 600000};
+  Audio a;
+  a.silence(500).tone(1857, 230).silence(60).tone(2569, 1500).silence(2000);
+  CHECK(run({p}, a).fired == Fired{0});
+
+  Audio first_long;  // the first note keeps its limit
+  first_long.silence(500).tone(1857, 900).silence(60).tone(2569, 200).silence(2000);
+  CHECK(run({p}, first_long).fired.empty());
+
+  Audio lone;
+  lone.silence(500).tone(2569, 1500).silence(2000);
+  CHECK(run({beeps_profile("Single", 2569, 1, 70, 510)}, lone).fired.empty());
+}
+
 void gap_longer_than_max_gap_resets() {
   Audio spread;
   spread.silence(500).beeps(2700, 3, 300, 2000).silence(2000);
@@ -461,6 +480,7 @@ const Test TESTS[] = {
     {"beeps_in_noise_at_0db_snr_detected", beeps_in_noise_at_0db_snr_detected},
     {"noise_and_drum_never_detected", noise_and_drum_never_detected},
     {"too_short_and_too_long_rejected", too_short_and_too_long_rejected},
+    {"last_note_may_ring_on", last_note_may_ring_on},
     {"gap_longer_than_max_gap_resets", gap_longer_than_max_gap_resets},
     {"melody_detected_in_order_only", melody_detected_in_order_only},
     {"cooldown_suppresses_then_expires", cooldown_suppresses_then_expires},
