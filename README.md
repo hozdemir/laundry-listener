@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner.svg" alt="Laundry Listener: hears the beep, tells you which machine finished" width="100%">
+  <img src="docs/images/hero.png" alt="Laundry Listener: a small blue-lidded case held by magnets on the side of a washing machine, hearing the end-of-cycle beep" width="100%">
 </p>
 
 <p align="center">
@@ -85,12 +85,11 @@ machines can hear both, and tell them apart by pitch and rhythm.
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="docs/images/render-mounted.png" alt="The device mounted upright on the side of a machine, USB-C cable hanging down"><br><sub>Mounted on the side of the machine. The cable hangs straight down.</sub></td>
     <td align="center" width="50%"><img src="docs/images/render-closed.png" alt="Closed case with sound port and USB-C port"><br><sub>Closed. Sound port in the lid, a receptacle-sized USB-C hole at the end.</sub></td>
+    <td align="center" width="50%"><img src="docs/images/render-exploded.png" alt="Exploded view of base, board, microphone and lid"><br><sub>Exploded. The board sits in the base, the microphone in the lid.</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/images/render-exploded.png" alt="Exploded view of base, board, microphone and lid"><br><sub>Exploded. The board sits in the base, the microphone in the lid.</sub></td>
-    <td align="center"><img src="docs/images/case-section-mic.svg" alt="Section through the sound port"><br><sub>Section. Stepped lid joint, funnel port, gasket, microphone, magnets.</sub></td>
+    <td align="center" colspan="2"><img src="docs/images/case-section-mic.svg" alt="Section through the sound port" width="60%"><br><sub>Section. Stepped lid joint, funnel port, gasket, microphone, magnets.</sub></td>
   </tr>
 </table>
 
@@ -219,13 +218,22 @@ cover the data shapes, the state table and the trade-offs.
 
 | Check | Result |
 |---|---|
-| Host tests (`tests/run.sh`) | Beeps found at 0 dB SNR. No false matches in 60 s of noise and drum sound. Interleaved washer and dryer beeps are kept apart. |
-| Firmware build for ESP32-C3 | RAM 13 %, flash 61 % |
-| Case fit checks (`cad/check_case.py`) | Pass on the defaults and on five parameter variants |
+| Host tests (`tests/run.sh`) | Beeps found at 0 dB SNR. No false matches in 60 s of noise and drum sound. Interleaved washer and dryer beeps are kept apart. Phone recordings of real machines are detected from -20 to +30 dB. |
+| Firmware build for ESP32-C3 | RAM 14 %, flash 64 % |
+| Case fit checks (`cad/check_case.py`) | Pass on the defaults and on seven parameter variants |
 
-> [!NOTE]
-> Everything above was verified on a computer. The device has not yet run
-> on real hardware. Reports from your build are very welcome.
+### Tested machines
+
+The prototype runs next to these machines. Their recordings are in
+[`tests/recordings`](tests/recordings) and the host tests play them.
+
+| Machine | Model | End-of-cycle signal | Learned profile |
+|---|---|---|---|
+| Washer | Bosch WGB256A9NL | Ding-dong: 1857 Hz, then 2568 Hz ringing out | `2 notes: 1857 2569 Hz` |
+| Dryer | Bosch WTR85V00 | Three beeps of about 1 s at 2395 Hz | `3 x 2395 Hz, 470-2110 ms` |
+
+Got another model working? A pull request with its profile, or a short
+recording, helps the next person.
 
 ## Repository layout
 
@@ -236,6 +244,7 @@ firmware/
   components/beep_detector/    ESPHome component; beep_core.* is the detector
 tools/beep_analyze.py          find beeps in a WAV, print a profile
 tests/                         host tests; run tests/run.sh
+  recordings/                  phone recordings of real machines
 cad/
   case.py                      parametric case model
   check_case.py                fit checks
