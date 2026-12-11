@@ -61,7 +61,7 @@ MIC_BACK_H = 1.2     # MEMS chip and solder joints on the back. guess
 
 # --- Clearances (per side) ----------------------------------------------------
 FIT = 0.25           # board to pocket
-LID_FIT = 0.2        # lid tongue to the base's rabbet step: the friction fit
+LID_FIT = 0.15       # lid tongue to the base's rabbet step: the friction fit
 HOLD_FIT = 0.2       # gap between the lid's hold-down blocks and the board
 TOP_GAP = 0.5        # minimum gap between the tallest board part and the lid
 
@@ -80,9 +80,11 @@ EDGE_R = 1.0         # outside rounding of the top and bottom faces. Both face
 RABBET_H = 2.5       # depth of the step
 RABBET_W = 1.0       # width of the step; the lid tongue is RABBET_W - LID_FIT
 SNAP = True          # snap bumps on the tongue, grooves in the base step
-SNAP_H = 0.3         # how far a snap bump sticks out of the tongue
+SNAP_H = 0.5         # how far a snap bump sticks out of the tongue; it grips the
+#                      base by SNAP_H - LID_FIT (0.35 mm). 0.1 mm was too little:
+#                      the first print's lid fell off
 SNAP_R = 0.8         # snap bump radius (half-round profile)
-SNAP_LEN = 8.0       # snap bump length
+SNAP_LEN = 12.0      # snap bump length
 HOLD_DOWN = True     # lid blocks that press the board onto its ledges
 HOLD_BLOCK = 2.0     # side of each corner hold-down block (>= 5 lines of 0.4 mm)
 

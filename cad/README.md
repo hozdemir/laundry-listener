@@ -27,13 +27,14 @@ The lid and the base meet in a rabbet, a step cut into the top of the wall.
 The inner half of the base wall is lower by `RABBET_H` (2.5 mm), and a tongue
 on the lid fills the step. The outside stays flush, the seam is hidden, and
 the step holds the lid in place sideways. Two snap bumps on the tongue click
-into grooves in the step.
+into grooves in the step. A bump grips by `SNAP_H - LID_FIT` (0.35 mm); the
+groove leaves 0.5 mm of the outer wall behind it.
 
 ![Section: the lid tongue sits in the step of the base wall](../docs/images/case-section-mic.svg)
 
 `WALL` is 2.0 mm so that both halves are at least two nozzle lines wide: the
 base keeps `WALL - RABBET_W` (1.0 mm) and the tongue is `RABBET_W - LID_FIT`
-(0.8 mm). The script refuses values that make either half thinner than
+(0.85 mm). The script refuses values that make either half thinner than
 0.8 mm.
 
 ![Case, closed](../docs/images/render-closed.png)
