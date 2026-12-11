@@ -472,13 +472,23 @@ def build_lid(L):
     # (the wires run along the other long edge to the mic), and a pad over the
     # USB-C shell. The block keeps LID_FIT from the side wall below the rabbet
     # and joins the tongue above it, so it is braced instead of standing free.
+    # It is a 45-degree gusset: HOLD_BLOCK long where it meets the board and
+    # longer toward the lid plate, along the board's pin-pad strip, so it does
+    # not print as a thin free-standing post. Its far face is flat, clear of
+    # the base's wire posts past the board.
     if p.HOLD_DOWN:
         z0 = L.z_board_top + p.HOLD_FIT
         z_join = L.z_lid - p.RABBET_H + f
         x0, x1 = L.board_x1 - p.HOLD_BLOCK, L.board_x1
         y1 = L.board_y0 + p.HOLD_BLOCK
-        lid = lid.union(box(x0, f, z0, x1, y1, L.z_lid + 0.01))
-        lid = lid.union(box(x0, -0.01, z_join, x1, y1, L.z_lid + 0.01))
+        z1 = L.z_lid + 0.01
+        x_top = max(L.board_x0, x0 - (z1 - z0))
+        # Workplane("XZ") extrudes toward -Y: start at y1 and extrude past the wall.
+        gusset = (cq.Workplane("XZ").polyline([(x0, z0), (x1, z0), (x1, z1), (x_top, z1)]).close()
+                  .extrude(y1 + 0.01).translate((0, y1, 0)))
+        # LID_FIT clear of the side wall below the rabbet; joined to the tongue above.
+        gusset = gusset.cut(box(x_top - 1, -1, z0 - 1, x1 + 1, f, z_join))
+        lid = lid.union(gusset)
         # Clipped LID_FIT clear of the end wall: with a thick wall the pad
         # reaches past the USB-C pocket, where the wall is full.
         pad = cbox(L.usb_front_x + 3.5, L.usb_cy, L.z_board_top + p.USB_H + p.HOLD_FIT, 3.0, 5.0, L.z_lid + 0.01)
