@@ -57,7 +57,8 @@ in the YAML from a phone recording.
    live log, the switches and the buttons. Everything below also works from
    Home Assistant.
 3. Turn on the **Learn mode** switch. The blue LED on the board blinks slowly
-   while learn mode is on.
+   while learn mode is on. The case has no window for it, so you see it only
+   with the lid off; the switch state shows the mode too.
 4. Make the washer play its signal twice, for example by playing a phone
    recording of it twice. Most machines beep when you press a button, but the
    end-of-cycle signal is often different, so use a real cycle end if you can.

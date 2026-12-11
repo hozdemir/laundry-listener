@@ -71,7 +71,8 @@ base keeps `WALL - RABBET_W` (1.0 mm) and the tongue is `RABBET_W - LID_FIT`
 previews. `check_case.py` loads the exported files and checks that no board
 touches the case, that the lid tongue has the configured clearance, that the
 lid and base are flush, that no lid feature is too thin to print, that a USB-C
-plug reaches the receptacle, and that the sound port and LED hole are open.
+plug reaches the receptacle, and that the sound port and the LED hole, if any,
+are open.
 It then repeats the checks with a few changed parameters.
 
 To set up the Python environment, see [the setup guide](../docs/setup.md#set-up-the-tools).
@@ -132,7 +133,9 @@ These values vary between board makers. `LED_X`, `LED_Y`, `USB_OVERHANG` and
 `MIC_SIZE`, `ESP_T` and `ESP_PARTS_H` were measured on the prototype's boards; check them on yours with
 calipers or a ruler:
 
-- `LED_X`, `LED_Y`: where the blue LED sits on your SuperMini.
+- `LED_X`, `LED_Y`: where the blue LED sits on your SuperMini, if you turn
+  on `LED_HOLE`. Not the red power LED, which is always on. On the
+  prototype the blue LED sits under the wires, so the lid has no LED hole.
 - `USB_OVERHANG`: how far the USB-C receptacle sticks out past the PCB edge.
   Keep `USB_WALL` about the same, so the receptacle face sits just behind the
   outer face; `case.py` stops with a message if it does not.
