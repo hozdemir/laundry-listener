@@ -26,8 +26,10 @@ script refuses values outside 0 to 1 mm.
 The lid and the base meet in a rabbet, a step cut into the top of the wall.
 The inner half of the base wall is lower by `RABBET_H` (2.5 mm), and a tongue
 on the lid fills the step. The outside stays flush, the seam is hidden, and
-the step holds the lid in place sideways. Two snap bumps on the tongue click
-into grooves in the step. A bump grips by `SNAP_H - LID_FIT` (0.35 mm); the
+the step holds the lid in place sideways. Four snap bumps on the tongue, two
+on each long side at the quarter points, click into grooves in the step.
+They sit off the middle because there the thin walls flex apart and a bump
+slips past without a click. A bump grips by `SNAP_H - LID_FIT` (0.35 mm); the
 groove leaves 0.5 mm of the outer wall behind it.
 
 ![Section: the lid tongue sits in the step of the base wall](../docs/images/case-section-mic.svg)
@@ -49,6 +51,7 @@ base keeps `WALL - RABBET_W` (1.0 mm) and the tongue is `RABBET_W - LID_FIT`
 | `check_case.py` | Proves the parts fit. Exits non-zero on failure. |
 | `render.py` | Draws the shaded pictures in `docs/images/render-*.png`. |
 | `out/case_base.stl`, `out/case_lid.stl` | Ready to slice. The lid is already flipped. |
+| `out/fit_test_ring.stl` | The top 4.5 mm of the base walls. Print it with a lid to try the snaps in minutes. |
 | `out/case_base.step`, `out/case_lid.step` | The parts for CAD, in assembled position. |
 | `out/case_assembly.step` | Base, lid, and simple models of both boards, magnets and gasket. |
 
@@ -95,8 +98,10 @@ edit `case.py`.
   already flipped, outside face down. Both stand on a flat face with round
   corners. The 1 mm edge rounding (`EDGE_R`) on the bed side stays near 45
   degrees, so it prints cleanly.
-- If the lid is too tight, raise `LID_FIT` by 0.05 mm. If it falls off, lower
-  it or raise `SNAP_H`.
+- Try the lid on `fit_test_ring.stl` before printing the whole base. If the
+  lid is too tight, raise `LID_FIT` by 0.05 mm. If it does not click or
+  falls off, raise `SNAP_H` by 0.05 mm (up to 0.6) or move `SNAP_AT` toward
+  the corners, where the walls are stiffer.
 
 ## Assemble
 

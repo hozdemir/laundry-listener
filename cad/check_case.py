@@ -89,7 +89,7 @@ def run(label, L, parts, base, lid):
     # is WALL - RABBET_W thick.
     zs = L.z_lid - p.RABBET_H / 2
     # The probe crosses the Y=0 wall clear of the snap groove and the corner blocks.
-    x_probe = L.in_x / 2 + p.SNAP_LEN / 2 + p.LID_FIT + 1
+    x_probe = L.in_x / 2  # between the snap grooves
     probe = cq.Solid.makeBox(0.2, p.WALL + 1, 0.2, cq.Vector(x_probe, -p.WALL - 0.5, zs))
     wall_left = overlap(probe, base) / 0.04
     c.check(abs(wall_left - (p.WALL - p.RABBET_W)) < 0.01,

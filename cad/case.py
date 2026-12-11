@@ -86,7 +86,10 @@ SNAP_H = 0.5         # how far a snap bump sticks out of the tongue; it grips th
 #                      base by SNAP_H - LID_FIT (0.35 mm). 0.1 mm was too little:
 #                      the first print's lid fell off
 SNAP_R = 0.8         # snap bump radius (half-round profile)
-SNAP_LEN = 12.0      # snap bump length
+SNAP_LEN = 6.0       # length of each snap bump
+SNAP_AT = (0.25, 0.75)  # bump centres along each long side, as a fraction of its
+#                      length. Not the middle: there the thin walls flex apart
+#                      and the bumps slip past without a click
 HOLD_DOWN = True     # lid blocks that press the board onto its ledges
 HOLD_BLOCK = 2.0     # side of each corner hold-down block (>= 5 lines of 0.4 mm)
 
@@ -143,7 +146,7 @@ IMG_DIR = HERE.parent / "docs" / "images"
 
 def params(**overrides):
     """The PARAMETERS block as one object, with optional overrides."""
-    p = {k: v for k, v in globals().items() if k.isupper() and isinstance(v, (int, float, str))}
+    p = {k: v for k, v in globals().items() if k.isupper() and isinstance(v, (int, float, str, tuple))}
     unknown = set(overrides) - set(p)
     if unknown:
         raise KeyError(f"unknown parameter(s): {sorted(unknown)}")
@@ -431,9 +434,25 @@ def build_base(L):
         for y_face, sign in ((-rw, -1), (L.in_y + rw, 1)):
             # Groove axis sits where the lid's bump axis sits; radius adds LID_FIT.
             axis_y = y_face - sign * (p.LID_FIT + p.SNAP_R - p.SNAP_H)
-            base = base.cut(xcyl(L.in_x / 2 - p.SNAP_LEN / 2 - p.LID_FIT, axis_y, L.z_snap,
-                                 p.SNAP_R + p.LID_FIT, p.SNAP_LEN + 2 * p.LID_FIT))
+            for cx in snap_xs(L):
+                base = base.cut(xcyl(cx - p.SNAP_LEN / 2 - p.LID_FIT, axis_y, L.z_snap,
+                                     p.SNAP_R + p.LID_FIT, p.SNAP_LEN + 2 * p.LID_FIT))
     return base
+
+
+def snap_xs(L):
+    """Centres of the snap bumps along each long side."""
+    return tuple(f * L.in_x for f in L.p.SNAP_AT)
+
+
+def fit_test_ring(base, L):
+    """The top of the base walls only, standing on the bed: a quick print to try
+    the lid's fit and snaps before printing the whole base."""
+    p = L.p
+    z0 = L.z_lid - p.RABBET_H - 2.0
+    band = box(-p.WALL - 1, -p.WALL - 1, z0, L.in_x + p.WALL + 1, L.in_y + p.WALL + 1, L.z_lid + 1)
+    band = band.cut(box(0, 0, z0 - 1, L.in_x, L.in_y, L.z_lid + 2, L.cavity_r))
+    return base.intersect(band).translate((0, 0, -z0))
 
 
 def build_lid(L):
@@ -454,10 +473,11 @@ def build_lid(L):
     if p.SNAP:
         for y_face, sign in ((-t, -1), (L.in_y + t, 1)):
             axis_y = y_face - sign * (p.SNAP_R - p.SNAP_H)
-            bump = xcyl(L.in_x / 2 - p.SNAP_LEN / 2, axis_y, L.z_snap, p.SNAP_R, p.SNAP_LEN)
-            outside = box(L.in_x / 2 - p.SNAP_LEN, y_face if sign > 0 else y_face - 2, L.z_snap - 2,
-                          L.in_x / 2 + p.SNAP_LEN, y_face + 2 if sign > 0 else y_face, L.z_snap + 2)
-            lid = lid.union(bump.intersect(outside))
+            for cx in snap_xs(L):
+                bump = xcyl(cx - p.SNAP_LEN / 2, axis_y, L.z_snap, p.SNAP_R, p.SNAP_LEN)
+                outside = box(cx - p.SNAP_LEN, y_face if sign > 0 else y_face - 2, L.z_snap - 2,
+                              cx + p.SNAP_LEN, y_face + 2 if sign > 0 else y_face, L.z_snap + 2)
+                lid = lid.union(bump.intersect(outside))
 
     # Mic pocket: a rim that locates the module, open toward the board.
     # A round module gets a round pocket; a square one a square pocket.
@@ -660,6 +680,8 @@ def export_all():
     cq.exporters.export(base, str(OUT_DIR / "case_base.stl"), exportType="STL",
                         tolerance=0.01, angularTolerance=0.1)
     cq.exporters.export(lid_print_ready(lid, L), str(OUT_DIR / "case_lid.stl"), exportType="STL",
+                        tolerance=0.01, angularTolerance=0.1)
+    cq.exporters.export(fit_test_ring(base, L), str(OUT_DIR / "fit_test_ring.stl"), exportType="STL",
                         tolerance=0.01, angularTolerance=0.1)
     assembly(parts).export(str(OUT_DIR / "case_assembly.step"), exportType="STEP")
     for name in ("case_base.step", "case_lid.step", "case_assembly.step"):
