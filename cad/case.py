@@ -42,10 +42,10 @@ ESP_PARTS_MARGIN = 2.5  # strip along each long edge with only pin pads. guess
 ESP_STANDOFF = 1.5   # gap under the PCB for solder joints. design choice
 ESP_LEDGE = 1.2      # width of the support ledges under both short edges. checked:
 #                      the prototype's underside is flat, pads only
-LED_X = 7.0          # blue LED (GPIO8) centre, from the USB-C edge. Used only with
-LED_Y = 3.5          # LED_HOLE, from the long edge WITHOUT wires. These measured
-#                      values are the red power LED: on the prototype the blue
-#                      LED sits under the wires, so it has no hole
+LED_X = 11.0         # blue LED (GPIO8) centre, from the USB-C edge of the PCB
+LED_Y = 14.5         # blue LED centre, from the long edge WITHOUT wires. Both
+#                      measured: 3.5 mm in from the wired edge. Not the red
+#                      power LED, which sits at 7.0 / 3.5
 
 # --- Boards: USB-C receptacle on the SuperMini -------------------------------
 USB_W = 9.0          # receptacle width. measured (standard top-mount part)
@@ -112,8 +112,8 @@ WIRE_GAP = 3.0       # space between the board's far end and the mic pocket
 WIRE_SPACE = 2.0     # free height under the mic module for the wires
 
 # --- LED ------------------------------------------------------------------------
-LED_HOLE = False     # hole in the lid above the blue status LED. Off: on the
-#                      prototype the wires cover it (see LED_X)
+LED_HOLE = True      # hole in the lid above the blue status LED. It is near the
+#                      wired edge: keep the wires off it
 LED_HOLE_D = 1.5
 LED_CHAMFER = 0.6    # outside funnel, so the LED shows from an angle too
 

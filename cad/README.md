@@ -122,8 +122,8 @@ edit `case.py`.
    12 mm outside, 3 mm inside, 1 mm thick) in the lid pocket, centred on the
    sound port. Press the module in front face down. The ribs in the pocket
    hold it.
-5. **Close the lid.** Lay the wires along the wired long edge of the board
-   and into the gap between the board's far end and the microphone. Press
+5. **Close the lid.** Lay the wires along the wired long edge of the board,
+   over the pin row and clear of the blue LED next to it, and into the gap between the board's far end and the microphone. Press
    the lid on until the snaps click. The corner block and the pad on the lid
    press the board onto its ledges.
 
@@ -133,9 +133,9 @@ These values vary between board makers. `LED_X`, `LED_Y`, `USB_OVERHANG` and
 `MIC_SIZE`, `ESP_T` and `ESP_PARTS_H` were measured on the prototype's boards; check them on yours with
 calipers or a ruler:
 
-- `LED_X`, `LED_Y`: where the blue LED sits on your SuperMini, if you turn
-  on `LED_HOLE`. Not the red power LED, which is always on. On the
-  prototype the blue LED sits under the wires, so the lid has no LED hole.
+- `LED_X`, `LED_Y`: where the blue LED sits on your SuperMini. Not the red
+  power LED, which is always on. On the prototype the blue LED is 3.5 mm in
+  from the wired edge.
 - `USB_OVERHANG`: how far the USB-C receptacle sticks out past the PCB edge.
   Keep `USB_WALL` about the same, so the receptacle face sits just behind the
   outer face; `case.py` stops with a message if it does not.

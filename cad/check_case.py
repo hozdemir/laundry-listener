@@ -24,8 +24,7 @@ VARIANTS = [
     {"MAGNETS": False},
     {"MAGNET_RIBS": False, "MAGNET_D": 10.0, "MAGNET_H": 2.0},
     {"MIC_SHAPE": "square"},
-    {"LED_HOLE": True},
-    {"GASKET_T": 0.0, "SCREW": False, "SNAP": False, "PORT_CHAMFER": 0.0},
+    {"GASKET_T": 0.0, "SCREW": False, "LED_HOLE": False, "SNAP": False, "PORT_CHAMFER": 0.0},
     {"ESP_T": 0.8, "FIT": 0.3, "LID_FIT": 0.3, "USB_OVERHANG": 1.0, "WALL": 2.4,
      "RABBET_W": 1.2, "CORNER_R": 3.0},
 ]
