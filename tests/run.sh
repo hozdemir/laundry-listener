@@ -10,6 +10,7 @@ mkdir -p "$build"
 
 echo "== C++ core (test_core)"
 "${CXX:-c++}" -std=c++17 -O2 -Wall -Wextra -Werror -I"$core" \
+  -DRECORDINGS_DIR="\"$root/tests/recordings\"" \
   "$root/tests/test_core.cpp" "$core/beep_core.cpp" -o "$build/test_core"
 "$build/test_core"
 

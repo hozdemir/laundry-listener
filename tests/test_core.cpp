@@ -1,5 +1,6 @@
 // Host tests for beep_core. Every test drives the public Detector API with
-// synthesized 16 kHz audio and checks which profiles fired.
+// synthesized 16 kHz audio and checks which profiles fired. The last tests
+// use phone recordings of real machines from tests/recordings.
 
 #include "beep_core.h"
 
@@ -7,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <random>
 #include <string>
 #include <vector>
@@ -186,6 +188,120 @@ void debug_mode_repeats_detection() {
   const std::vector<int16_t> pcm = a.pcm();
   det.feed(pcm.data(), pcm.size());
   CHECK((fired == Fired{0, 0}));
+}
+
+#ifndef RECORDINGS_DIR
+#define RECORDINGS_DIR "tests/recordings"
+#endif
+
+// A 16 kHz mono 16-bit WAV file, scaled by gain_db. Empty if it cannot be read.
+std::vector<int16_t> load_wav(const char *name, double gain_db = 0.0) {
+  const std::string path = std::string(RECORDINGS_DIR) + "/" + name;
+  std::vector<int16_t> out;
+  FILE *f = std::fopen(path.c_str(), "rb");
+  if (f == nullptr)
+    return out;
+  char riff[12];
+  if (std::fread(riff, 1, 12, f) == 12 && std::memcmp(riff, "RIFF", 4) == 0) {
+    char id[4];
+    uint32_t size = 0;
+    while (std::fread(id, 1, 4, f) == 4 && std::fread(&size, 4, 1, f) == 1) {
+      if (std::memcmp(id, "data", 4) != 0) {
+        std::fseek(f, static_cast<long>(size + (size & 1)), SEEK_CUR);
+        continue;
+      }
+      out.resize(size / 2);
+      out.resize(std::fread(out.data(), 2, out.size(), f));
+      break;
+    }
+  }
+  std::fclose(f);
+  const double g = std::pow(10.0, gain_db / 20.0);
+  for (int16_t &x : out)
+    x = static_cast<int16_t>(std::max(-32768.0, std::min(32767.0, std::round(x * g))));
+  return out;
+}
+
+Fired run_pcm(const std::vector<beep::Profile> &profiles, const std::vector<int16_t> &pcm, bool debug) {
+  beep::Detector det(beep::DetectorConfig{}, profiles);
+  Fired fired;
+  det.on_detected([&](size_t i) { fired.push_back(i); });
+  det.set_debug_mode(debug);
+  for (size_t i = 0; i < pcm.size(); i += 333)
+    det.feed(pcm.data() + i, std::min<size_t>(333, pcm.size() - i));
+  return fired;
+}
+
+// The profiles the prototype learned from these recordings, played from a phone.
+const std::vector<beep::Profile> &recorded_profiles() {
+  static const std::vector<beep::Profile> p{
+      {"Washer", {{1857, 80, 540}, {2569, 70, 510}}, 1500, 600000},
+      {"Dryer", {{2395, 470, 2110}, {2395, 470, 2110}, {2395, 470, 2110}}, 1500, 600000},
+  };
+  return p;
+}
+
+// Bosch WGB256A9NL washer: ding-dong, played twice. Louder means the dong
+// rings on longer, as it does on the real machine heard close up.
+void recorded_washer_detected() {
+  for (double gain : {-20.0, 0.0, 10.0, 20.0, 30.0}) {
+    const std::vector<int16_t> pcm = load_wav("washer-bosch-wgb256a9nl.wav", gain);
+    CHECK(!pcm.empty());
+    const Fired fired = run_pcm(recorded_profiles(), pcm, /*debug=*/true);
+    if (fired != Fired{0, 0})
+      std::printf("  washer at %+.0f dB fired %zu time(s)\n", gain, fired.size());
+    CHECK((fired == Fired{0, 0}));
+  }
+}
+
+// Bosch WTR85V00 dryer: three long beeps.
+void recorded_dryer_detected() {
+  for (double gain : {-20.0, 0.0, 20.0}) {
+    const std::vector<int16_t> pcm = load_wav("dryer-bosch-wtr85v00.wav", gain);
+    CHECK(!pcm.empty());
+    CHECK((run_pcm(recorded_profiles(), pcm, /*debug=*/true) == Fired{1}));
+  }
+}
+
+// Learn mode on the recordings gives the profiles above.
+void recordings_learned() {
+  const beep::DetectorConfig cfg;
+  const beep::Profile base{"Machine", {{1000, 10, 20}}, 1500, 600000};
+  auto learn = [&](std::vector<int16_t> pcm, bool twice) {
+    if (twice) {
+      std::vector<int16_t> gap(16000, 0);
+      const std::vector<int16_t> once = pcm;
+      pcm.insert(pcm.end(), gap.begin(), gap.end());
+      pcm.insert(pcm.end(), once.begin(), once.end());
+    }
+    beep::Detector det(cfg, {base});
+    std::vector<beep::LearnedTone> heard;
+    det.on_learn([&](const beep::LearnedTone &t) { heard.push_back(t); });
+    det.set_learn_mode(true);
+    det.feed(pcm.data(), pcm.size());
+    beep::Profile p = base;
+    const std::string err = beep::profile_from_tones(heard, base, cfg, &p);
+    if (!err.empty())
+      std::printf("  %s\n", err.c_str());
+    CHECK(err.empty());
+    return p;
+  };
+
+  const beep::Profile washer = learn(load_wav("washer-bosch-wgb256a9nl.wav"), false);  // plays twice already
+  CHECK(washer.notes.size() == 2);
+  if (washer.notes.size() == 2) {
+    CHECK(std::fabs(washer.notes[0].freq_hz - 1857.0f) <= 20.0f);
+    CHECK(std::fabs(washer.notes[1].freq_hz - 2568.0f) <= 20.0f);
+  }
+  const beep::Profile dryer = learn(load_wav("dryer-bosch-wtr85v00.wav"), true);
+  CHECK(dryer.notes.size() == 3);
+  for (const beep::Note &n : dryer.notes)
+    CHECK(std::fabs(n.freq_hz - 2395.0f) <= 20.0f);
+
+  // Each learned profile hears its own machine and not the other one.
+  const std::vector<beep::Profile> both{washer, dryer};
+  CHECK((run_pcm(both, load_wav("washer-bosch-wgb256a9nl.wav"), true) == Fired{0, 0}));
+  CHECK((run_pcm(both, load_wav("dryer-bosch-wtr85v00.wav"), true) == Fired{1}));
 }
 
 // A short echo of a beep, heard when the device is close to the machine,
@@ -509,6 +625,9 @@ const Test TESTS[] = {
     {"debug_mode_repeats_detection", debug_mode_repeats_detection},
     {"short_echo_ignored", short_echo_ignored},
     {"gap_longer_than_max_gap_resets", gap_longer_than_max_gap_resets},
+    {"recorded_washer_detected", recorded_washer_detected},
+    {"recorded_dryer_detected", recorded_dryer_detected},
+    {"recordings_learned", recordings_learned},
     {"melody_detected_in_order_only", melody_detected_in_order_only},
     {"cooldown_suppresses_then_expires", cooldown_suppresses_then_expires},
     {"learn_mode_reports_frequency_and_timing", learn_mode_reports_frequency_and_timing},

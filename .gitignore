@@ -14,3 +14,7 @@ tests/build/
 .idea/
 .vscode/
 .DS_Store
+
+# Originals of the test recordings (with phone metadata); the WAVs are kept
+tests/recordings/original/
+*.m4a
