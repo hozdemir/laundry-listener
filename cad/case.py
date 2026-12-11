@@ -116,7 +116,7 @@ SCREW_HEAD_D = 6.4   # countersink top diameter (90 degrees)
 SCREW_BOSS_D = 8.0   # floor is thickened here, under the board
 MAGNETS = True       # two round magnet pockets, glue the magnets in from inside
 MAGNET_D = 8.0       # two magnets in a row under the microphone
-MAGNET_H = 3.0
+MAGNET_H = 4.0
 MAGNET_FIT = 0.15    # radial clearance
 MAGNET_SKIN = 0.6    # plastic between magnet and the back face
 MAGNET_WALL = 1.0    # wall around each magnet pocket
@@ -459,8 +459,10 @@ def build_lid(L):
         y1 = L.board_y0 + p.HOLD_BLOCK
         lid = lid.union(box(x0, f, z0, x1, y1, L.z_lid + 0.01))
         lid = lid.union(box(x0, -0.01, z_join, x1, y1, L.z_lid + 0.01))
-        lid = lid.union(cbox(L.usb_front_x + 3.5, L.usb_cy, L.z_board_top + p.USB_H + p.HOLD_FIT,
-                             3.0, 5.0, L.z_lid + 0.01))
+        # Clipped LID_FIT clear of the end wall: with a thick wall the pad
+        # reaches past the USB-C pocket, where the wall is full.
+        pad = cbox(L.usb_front_x + 3.5, L.usb_cy, L.z_board_top + p.USB_H + p.HOLD_FIT, 3.0, 5.0, L.z_lid + 0.01)
+        lid = lid.union(pad.intersect(box(f, -1, 0, L.in_x, L.in_y + 1, L.z_top)))
 
     # Sound port with an outside funnel.
     lid = lid.cut(cyl(L.mic_cx, L.mic_cy, L.z_lid - 1, p.PORT_D, p.LID_T + 2))

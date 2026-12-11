@@ -13,7 +13,7 @@
 
 <p align="center">
   <b>Your washer and dryer already tell you when they finish. This device listens.</b><br>
-  An ESP32-C3 and a tiny digital microphone in a 23 × 46 × 11 mm printed case.<br>
+  An ESP32-C3 and a tiny digital microphone in a 23 × 46 × 12 mm printed case.<br>
   It hears the end-of-cycle beep, works out which machine made it, and sends you a message.
 </p>
 
@@ -111,7 +111,7 @@ these pictures. See
 | INMP441 I2S microphone module | 1.50 USD |
 | Thin silicone wire, about 30 cm | 0.10 USD |
 | PLA or PETG, about 6 g | 0.15 USD |
-| *Optional:* two 8 × 3 mm magnets, an M3 screw, foam tape | |
+| *Optional:* two 8 × 4 mm magnets, an M3 screw, foam tape | |
 
 Details in the [bill of materials](docs/bom.md).
 

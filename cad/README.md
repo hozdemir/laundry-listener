@@ -4,7 +4,7 @@ A two-part printed case for the ESP32-C3 SuperMini and the INMP441
 microphone: a base that holds the board and a lid that holds the microphone.
 The lid snaps on; no screws are needed.
 
-Outside size with the default parameters: 45.7 × 22.5 × 11.2 mm.
+Outside size with the default parameters: 45.7 × 22.5 × 12.2 mm.
 
 The board and the microphone sit in a row along the case: the board at the
 USB-C end, the microphone at the other end. Mount the case upright on the
@@ -106,7 +106,7 @@ edit `case.py`.
    wire is enough.
 2. **Mount the base** if you use a screw or magnets. Screw it down with an M3
    countersunk screw from inside before the board goes in, or glue two
-   8 × 3 mm magnets into the pockets from inside with the same pole facing
+   8 × 4 mm magnets into the pockets from inside with the same pole facing
    out. With double-sided tape, stick it on at the end; the back is flat.
 3. **Place the board.** Tilt the board, push the USB-C receptacle into the
    hole in the end wall, and lay the board flat on its two ledges. The far
