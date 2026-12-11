@@ -40,8 +40,8 @@ ESP_T = 1.0          # PCB thickness. measured on the prototype; some batches ar
 ESP_PARTS_H = 3.0    # tallest part on top, USB-C excluded. measured (upper bound)
 ESP_PARTS_MARGIN = 2.5  # strip along each long edge with only pin pads. guess
 ESP_STANDOFF = 1.5   # gap under the PCB for solder joints. design choice
-ESP_LEDGE = 1.2      # width of the support ledges under both short edges. guess:
-#                      keep it clear of the USB-C shell solder legs underneath
+ESP_LEDGE = 1.2      # width of the support ledges under both short edges. checked:
+#                      the prototype's underside is flat, pads only
 LED_X = 7.0          # blue LED (GPIO8) centre, from the USB-C edge. measured
 LED_Y = 3.5          # blue LED centre, from the long edge WITHOUT wires. measured
 
