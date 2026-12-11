@@ -128,7 +128,7 @@ edit `case.py`.
 ## Measure before you print
 
 These values vary between board makers. `LED_X`, `LED_Y`, `USB_OVERHANG` and
-`MIC_SIZE` were measured on the prototype's boards; check them on yours with
+`MIC_SIZE`, `ESP_T` and `ESP_PARTS_H` were measured on the prototype's boards; check them on yours with
 calipers or a ruler:
 
 - `LED_X`, `LED_Y`: where the blue LED sits on your SuperMini.
