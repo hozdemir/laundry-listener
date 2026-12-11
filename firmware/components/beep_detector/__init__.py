@@ -16,7 +16,7 @@ from esphome.const import (
 
 AUTO_LOAD = ["audio", "text_sensor"]
 DEPENDENCIES = ["microphone"]
-CODEOWNERS = ["@hakanozdemir"]
+CODEOWNERS = ["@hozdemir"]
 
 CONF_BEEPS = "beeps"
 CONF_COOLDOWN = "cooldown"
