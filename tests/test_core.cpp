@@ -188,6 +188,15 @@ void debug_mode_repeats_detection() {
   CHECK((fired == Fired{0, 0}));
 }
 
+// A short echo of a beep, heard when the device is close to the machine,
+// must not break the match in progress.
+void short_echo_ignored() {
+  Audio a;
+  a.silence(500).tone(2700, 300).silence(120).tone(2700, 40).silence(140)
+      .tone(2700, 300).silence(120).tone(2700, 40).silence(140).tone(2700, 300).silence(2000);
+  CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, a).fired == Fired{0});
+}
+
 void gap_longer_than_max_gap_resets() {
   Audio spread;
   spread.silence(500).beeps(2700, 3, 300, 2000).silence(2000);
@@ -498,6 +507,7 @@ const Test TESTS[] = {
     {"too_short_and_too_long_rejected", too_short_and_too_long_rejected},
     {"last_note_may_ring_on", last_note_may_ring_on},
     {"debug_mode_repeats_detection", debug_mode_repeats_detection},
+    {"short_echo_ignored", short_echo_ignored},
     {"gap_longer_than_max_gap_resets", gap_longer_than_max_gap_resets},
     {"melody_detected_in_order_only", melody_detected_in_order_only},
     {"cooldown_suppresses_then_expires", cooldown_suppresses_then_expires},

@@ -116,6 +116,11 @@ bool PatternMatcher::on_tone(const ToneEvent &ev) {
       return this->start_(ev);
     case State::InProgress: {
       const int32_t gap = static_cast<int32_t>(ev.start_ms - this->last_end_ms_);
+      // A blip under half the next note's minimum is an echo or a dropout's
+      // tail, not a wrong note: skip it and keep the match going.
+      if (gap <= static_cast<int32_t>(this->profile_->max_gap_ms) &&
+          2 * ev.duration_ms < this->profile_->notes[this->next_note_].min_ms)
+        return false;
       if (gap > static_cast<int32_t>(this->profile_->max_gap_ms) || !this->matches_(this->next_note_, ev)) {
         this->state_ = State::Idle;
         return this->start_(ev);

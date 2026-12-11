@@ -116,6 +116,7 @@ them apart.
 | `Idle` | anything else | `Idle` |
 | `InProgress(k)` | tone starts more than `max_gap` after the last note ended | reset, then handle the tone from `Idle` |
 | `InProgress(k)` | tone matches note k | `InProgress(k+1)`, or fire at the last note |
+| `InProgress(k)` | tone shorter than half of note k's minimum: an echo or a blip | `InProgress(k)`, tone ignored |
 | `InProgress(k)` | tone on one of the profile's channels that does not match note k | reset, then handle the tone from `Idle` |
 | any | tone on a channel the profile does not use | unchanged |
 | `Cooldown` | until `cooldown` passes (at once in debug mode) | `Cooldown` |
