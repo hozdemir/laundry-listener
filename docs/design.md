@@ -114,15 +114,23 @@ them apart.
 |---|---|---|
 | `Idle` | tone matches note 0 | `InProgress(1)`, or fire if the profile has one note |
 | `Idle` | anything else | `Idle` |
-| `InProgress(k)` | tone starts more than `max_gap` after the last note ended | reset, then handle the tone from `Idle` |
+| `InProgress(k)` | no tone on the profile's channels for `max_gap` after the last note ended | reset, near miss |
+| `InProgress(k)` | tone starts more than `max_gap` after the last note ended | reset, near miss, then handle the tone from `Idle` |
 | `InProgress(k)` | tone matches note k | `InProgress(k+1)`, or fire at the last note |
 | `InProgress(k)` | tone shorter than half of note k's minimum: an echo or a blip | `InProgress(k)`, tone ignored |
-| `InProgress(k)` | tone on one of the profile's channels that does not match note k | reset, then handle the tone from `Idle` |
+| `InProgress(k)` | tone on one of the profile's channels that does not match note k | reset, near miss, then handle the tone from `Idle` |
 | any | tone on a channel the profile does not use | unchanged |
 | `Cooldown` | until `cooldown` passes (at once in debug mode) | `Cooldown` |
 
-The last row keeps the other machine's beeps from breaking a match in
-progress, as long as the two machines beep at different frequencies.
+The row for other channels keeps the other machine's beeps from breaking a
+match in progress, as long as the two machines beep at different frequencies.
+
+A near miss is a match that got at least one note and then broke off. The
+detector reports it with the reason, such as `Washer: note 2 of 2 lasted
+20 ms, expected at least 70 ms` or `Dryer: note 3 of 3 did not come within
+1500 ms`. It changes nothing in the matching: it only tells you why a signal
+was missed. A lone tone at a profile's first frequency, such as a button
+beep, also shows up as one, so near misses alone are no sign of a problem.
 
 ## Learn mode
 

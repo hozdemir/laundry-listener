@@ -227,6 +227,12 @@ void BeepDetector::build_detector_() {
     this->last_detected_ms_ = millis();
     this->triggers_[i]->trigger();
   });
+  this->detector_->on_near_miss([this](const beep::NearMiss &m) {
+    const std::string line = this->detector_->profiles()[m.profile].name + ": " + m.reason;
+    ESP_LOGI(TAG, "Near miss: %s", line.c_str());
+    if (this->near_miss_sensor_ != nullptr)
+      this->near_miss_sensor_->publish_state(line);
+  });
   this->detector_->on_learn([this](const beep::LearnedTone &t) {
     ESP_LOGI(TAG, "learn: tone %.0f Hz, %" PRIu32 " ms, gap %" PRIu32 " ms, %.0f dB", t.freq_hz, t.duration_ms,
              t.gap_ms, t.level_db);

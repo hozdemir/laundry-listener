@@ -90,6 +90,12 @@ machine notifies once and then ignores its signal for `cooldown` (10
 minutes); in debug mode every play is detected and notifies again. Debug
 mode turns itself off on a reboot.
 
+If a signal is missed, look at **Near miss**. It shows the last signal that
+matched part of a profile and then broke off, and why, for example
+`Washer: note 2 of 2 lasted 20 ms, expected at least 70 ms`. A note that is
+too short or too long usually means the profile was learned from a
+recording or in a different spot: learn it again from the machine itself.
+
 If the save fails, the log says why. The most common reason is that the two
 machines beep less than 62.5 Hz apart, so the device cannot tell them apart.
 In that case, keep one profile and give it a name like `Laundry`.

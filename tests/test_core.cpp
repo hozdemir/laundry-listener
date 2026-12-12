@@ -77,6 +77,7 @@ beep::Profile beeps_profile(const char *name, float hz, int count, uint32_t min_
 struct Result {
   std::vector<size_t> fired;
   std::vector<beep::LearnedTone> learned;
+  std::vector<beep::NearMiss> misses;
 };
 
 Result run(std::vector<beep::Profile> profiles, const Audio &audio, bool learn = false) {
@@ -84,6 +85,7 @@ Result run(std::vector<beep::Profile> profiles, const Audio &audio, bool learn =
   Result r;
   det.on_detected([&](size_t i) { r.fired.push_back(i); });
   det.on_learn([&](const beep::LearnedTone &t) { r.learned.push_back(t); });
+  det.on_near_miss([&](const beep::NearMiss &m) { r.misses.push_back(m); });
   det.set_learn_mode(learn);
   const std::vector<int16_t> pcm = audio.pcm();
   // Odd chunk size so frames straddle feed() calls.
@@ -311,6 +313,44 @@ void short_echo_ignored() {
   a.silence(500).tone(2700, 300).silence(120).tone(2700, 40).silence(140)
       .tone(2700, 300).silence(120).tone(2700, 40).silence(140).tone(2700, 300).silence(2000);
   CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, a).fired == Fired{0});
+}
+
+void near_miss_reported() {
+  const beep::Profile melody{"Melody", {{2000, 150, 350}, {2500, 150, 350}, {3000, 300, 500}}, 1500, 600000};
+  const beep::Profile washer = beeps_profile("Washer", 2700, 3, 200, 500);
+
+  // Two of three beeps, then nothing: overdue once max_gap has passed.
+  Audio two;
+  two.silence(500).beeps(2700, 2, 300, 300).silence(3000);
+  Result r = run({washer}, two);
+  CHECK(r.fired.empty());
+  CHECK(r.misses.size() == 1);
+  CHECK(r.misses[0].profile == 0 && r.misses[0].matched == 2);
+  CHECK(r.misses[0].reason == "note 3 of 3 did not come within 1500 ms");
+
+  // A middle note too long.
+  Audio long_note;
+  long_note.silence(500).tone(2000, 250).silence(100).tone(2500, 700).silence(100).tone(3000, 400).silence(3000);
+  r = run({melody}, long_note);
+  CHECK(r.fired.empty());
+  CHECK(r.misses.size() == 1);
+  CHECK(r.misses[0].matched == 1);
+  CHECK(r.misses[0].reason.rfind("note 2 of 3 lasted ", 0) == 0);
+  CHECK(r.misses[0].reason.find("expected 150-350 ms") != std::string::npos);
+
+  // The wrong note.
+  Audio wrong;
+  wrong.silence(500).tone(2000, 250).silence(100).tone(3000, 400).silence(3000);
+  r = run({melody}, wrong);
+  CHECK(r.misses.size() == 1);
+  CHECK(r.misses[0].reason == "note 2 of 3 was 3000 Hz, expected 2500 Hz");
+
+  // A full signal is no near miss, and neither is a lone tone that matches nothing.
+  Audio full;
+  full.silence(500).beeps(2700, 3, 300, 300).silence(3000).tone(2700, 1500).silence(3000);
+  r = run({washer}, full);
+  CHECK(r.fired == Fired{0});
+  CHECK(r.misses.empty());
 }
 
 void gap_longer_than_max_gap_resets() {
@@ -624,6 +664,7 @@ const Test TESTS[] = {
     {"last_note_may_ring_on", last_note_may_ring_on},
     {"debug_mode_repeats_detection", debug_mode_repeats_detection},
     {"short_echo_ignored", short_echo_ignored},
+    {"near_miss_reported", near_miss_reported},
     {"gap_longer_than_max_gap_resets", gap_longer_than_max_gap_resets},
     {"recorded_washer_detected", recorded_washer_detected},
     {"recorded_dryer_detected", recorded_dryer_detected},

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cinttypes>
 #include <cstdio>
 
 namespace beep {
@@ -101,7 +102,7 @@ PatternMatcher::PatternMatcher(const Profile &profile, std::vector<uint8_t> note
     this->channel_mask_ |= 1u << ch;
 }
 
-bool PatternMatcher::on_tone(const ToneEvent &ev) {
+bool PatternMatcher::on_tone(const ToneEvent &ev, NearMiss *miss) {
   if ((this->channel_mask_ & (1u << ev.channel)) == 0)
     return false;  // another machine's frequency: leave a match in progress alone
 
@@ -121,9 +122,14 @@ bool PatternMatcher::on_tone(const ToneEvent &ev) {
       if (gap <= static_cast<int32_t>(this->profile_->max_gap_ms) &&
           2 * ev.duration_ms < this->profile_->notes[this->next_note_].min_ms)
         return false;
-      if (gap > static_cast<int32_t>(this->profile_->max_gap_ms) || !this->matches_(this->next_note_, ev)) {
+      const bool late = gap > static_cast<int32_t>(this->profile_->max_gap_ms);
+      if (late || !this->matches_(this->next_note_, ev)) {
+        if (miss != nullptr) {
+          miss->matched = this->next_note_;
+          miss->reason = late ? this->overdue_() : this->mismatch_(ev);
+        }
         this->state_ = State::Idle;
-        return this->start_(ev);
+        return this->start_(ev);  // the breaking tone may start a new match
       }
       return this->advance_(ev);
     }
@@ -140,6 +146,53 @@ bool PatternMatcher::matches_(size_t note, const ToneEvent &ev) const {
   const bool open_end = notes.size() > 1 && note + 1 == notes.size();
   return ev.channel == this->note_channels_[note] && ev.duration_ms >= n.min_ms &&
          (open_end || ev.duration_ms <= n.max_ms);
+}
+
+bool PatternMatcher::expire(uint32_t now_ms, uint32_t active_channels, NearMiss *miss) {
+  if (this->state_ != State::InProgress || (this->channel_mask_ & active_channels) != 0 ||
+      static_cast<int32_t>(now_ms - this->last_end_ms_) <= static_cast<int32_t>(this->profile_->max_gap_ms))
+    return false;
+  if (miss != nullptr) {
+    miss->matched = this->next_note_;
+    miss->reason = this->overdue_();
+  }
+  this->state_ = State::Idle;
+  return true;
+}
+
+float PatternMatcher::channel_freq_(uint8_t channel) const {
+  for (size_t i = 0; i < this->note_channels_.size(); i++) {
+    if (this->note_channels_[i] == channel)
+      return this->profile_->notes[i].freq_hz;
+  }
+  return 0.0f;
+}
+
+std::string PatternMatcher::overdue_() const {
+  char buf[96];
+  std::snprintf(buf, sizeof(buf), "note %u of %u did not come within %" PRIu32 " ms",
+                static_cast<unsigned>(this->next_note_ + 1), static_cast<unsigned>(this->profile_->notes.size()),
+                this->profile_->max_gap_ms);
+  return buf;
+}
+
+std::string PatternMatcher::mismatch_(const ToneEvent &ev) const {
+  const auto &notes = this->profile_->notes;
+  const Note &n = notes[this->next_note_];
+  const unsigned at = static_cast<unsigned>(this->next_note_ + 1);
+  const unsigned of = static_cast<unsigned>(notes.size());
+  char buf[128];
+  if (ev.channel != this->note_channels_[this->next_note_]) {
+    std::snprintf(buf, sizeof(buf), "note %u of %u was %.0f Hz, expected %.0f Hz", at, of,
+                  this->channel_freq_(ev.channel), n.freq_hz);
+  } else if (notes.size() > 1 && this->next_note_ + 1 == notes.size()) {
+    std::snprintf(buf, sizeof(buf), "note %u of %u lasted %" PRIu32 " ms, expected at least %" PRIu32 " ms", at, of,
+                  ev.duration_ms, n.min_ms);
+  } else {
+    std::snprintf(buf, sizeof(buf), "note %u of %u lasted %" PRIu32 " ms, expected %" PRIu32 "-%" PRIu32 " ms", at,
+                  of, ev.duration_ms, n.min_ms, n.max_ms);
+  }
+  return buf;
 }
 
 bool PatternMatcher::start_(const ToneEvent &ev) {
@@ -428,9 +481,24 @@ void Detector::end_frame_() {
       continue;
     const ToneEvent ev{static_cast<uint8_t>(ch), this->frame_ms_(span.first_frame), frames_to_ms(span.frames, this->config_)};
     for (size_t m = 0; m < this->matchers_.size(); m++) {
-      if (this->matchers_[m].on_tone(ev) && this->on_detected_)
+      NearMiss miss{m, 0, {}};
+      if (this->matchers_[m].on_tone(ev, &miss) && this->on_detected_)
         this->on_detected_(m);
+      if (miss.matched > 0 && this->on_near_miss_)
+        this->on_near_miss_(miss);
     }
+  }
+
+  uint32_t active = 0;
+  for (size_t ch = 0; ch < this->trackers_.size(); ch++) {
+    if (this->trackers_[ch].gate().is_on())
+      active |= 1u << ch;
+  }
+  const uint32_t now = this->frame_ms_(this->frame_ + 1);
+  for (size_t m = 0; m < this->matchers_.size(); m++) {
+    NearMiss miss{m, 0, {}};
+    if (this->matchers_[m].expire(now, active, &miss) && this->on_near_miss_)
+      this->on_near_miss_(miss);
   }
 
   if (this->learn_mode_) {

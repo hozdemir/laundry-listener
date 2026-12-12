@@ -133,6 +133,8 @@ beep_detector:
   tonality: ${tonality}
   learned_signal:
     name: Learned signal
+  near_miss:
+    name: Near miss
   profiles:
     - name: ${washer_name}
       frequency: ${washer_frequency}

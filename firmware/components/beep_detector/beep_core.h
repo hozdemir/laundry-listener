@@ -30,6 +30,12 @@ struct ToneEvent {  // one finished tone on one frequency channel
   uint32_t duration_ms;
 };
 
+struct NearMiss {  // a signal that started to match a profile, then broke off
+  size_t profile;     // index into Detector::profiles()
+  size_t matched;     // notes that matched before it broke off, at least 1
+  std::string reason;  // such as "note 2 of 2 lasted 560 ms, expected 70-510 ms"
+};
+
 struct LearnedTone {  // one tone heard in learn mode
   float freq_hz;
   uint32_t start_ms;
@@ -125,14 +131,23 @@ class ToneTracker {
 class PatternMatcher {
  public:
   PatternMatcher(const Profile &profile, std::vector<uint8_t> note_channels);
-  // Returns true when this tone completes the profile.
-  bool on_tone(const ToneEvent &ev);
+  // Returns true when this tone completes the profile. When it breaks off a
+  // match that had at least one note, sets `miss->matched` and `miss->reason`
+  // (if `miss` is not null) and returns false.
+  bool on_tone(const ToneEvent &ev, NearMiss *miss = nullptr);
+  // Called once per frame: gives up a match whose next note is overdue, as a
+  // near miss. `active_channels` are the channels with a tone on right now; a
+  // tone that started in time may still turn out to be the next note.
+  bool expire(uint32_t now_ms, uint32_t active_channels, NearMiss *miss = nullptr);
   // Skips the cooldown, so the same signal fires every time it is heard.
   void set_ignore_cooldown(bool on) { this->ignore_cooldown_ = on; }
 
  private:
   enum class State : uint8_t { Idle, InProgress, Cooldown };
   bool matches_(size_t note, const ToneEvent &ev) const;
+  std::string mismatch_(const ToneEvent &ev) const;
+  std::string overdue_() const;
+  float channel_freq_(uint8_t channel) const;
   bool start_(const ToneEvent &ev);
   bool advance_(const ToneEvent &ev);
 
@@ -196,6 +211,7 @@ class Detector {
  public:
   using DetectedCallback = std::function<void(size_t profile_index)>;
   using LearnCallback = std::function<void(const LearnedTone &)>;
+  using NearMissCallback = std::function<void(const NearMiss &)>;
 
   // Profiles must already be valid: distinct frequencies at least one
   // Goertzel bin apart, at most MAX_CHANNELS of them (checked at config time).
@@ -205,6 +221,7 @@ class Detector {
 
   void on_detected(DetectedCallback cb) { this->on_detected_ = std::move(cb); }
   void on_learn(LearnCallback cb) { this->on_learn_ = std::move(cb); }
+  void on_near_miss(NearMissCallback cb) { this->on_near_miss_ = std::move(cb); }
   void set_learn_mode(bool on);
   bool learn_mode() const { return this->learn_mode_; }
   // Debug mode: no cooldown, so one signal can be played and detected again
@@ -231,6 +248,7 @@ class Detector {
 
   DetectedCallback on_detected_;
   LearnCallback on_learn_;
+  NearMissCallback on_near_miss_;
   bool learn_mode_{false};
   SpectralLearner learner_;
 

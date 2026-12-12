@@ -43,6 +43,8 @@ class BeepDetector : public Component {
   void set_profile_sensor(text_sensor::TextSensor *sensor) { this->profile_sensors_.back() = sensor; }
   // Shows the signal heard in learn mode, as the profile it would become.
   void set_learned_sensor(text_sensor::TextSensor *sensor) { this->learned_sensor_ = sensor; }
+  // Shows the last signal that started to match a profile and then broke off.
+  void set_near_miss_sensor(text_sensor::TextSensor *sensor) { this->near_miss_sensor_ = sensor; }
 
   void set_learn_mode(bool on);
   // No cooldown while on, so a signal can be tested again and again.
@@ -71,6 +73,7 @@ class BeepDetector : public Component {
   std::vector<ESPPreferenceObject> prefs_;
   std::vector<text_sensor::TextSensor *> profile_sensors_;
   text_sensor::TextSensor *learned_sensor_{nullptr};
+  text_sensor::TextSensor *near_miss_sensor_{nullptr};
   std::vector<beep::LearnedTone> heard_;  // tones since learn mode came on
   std::vector<Trigger<> *> triggers_;
   std::unique_ptr<beep::Detector> detector_;

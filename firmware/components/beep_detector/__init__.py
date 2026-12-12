@@ -24,6 +24,7 @@ CONF_FRAME_SIZE = "frame_size"
 CONF_LEARNED_SIGNAL = "learned_signal"
 CONF_MAX_GAP = "max_gap"
 CONF_MIN_DURATION = "min_duration"
+CONF_NEAR_MISS = "near_miss"
 CONF_NOTES = "notes"
 CONF_ON_DETECTED = "on_detected"
 CONF_PROFILES = "profiles"
@@ -150,6 +151,11 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_LEARNED_SIGNAL): text_sensor.text_sensor_schema(
                 icon="mdi:ear-hearing", entity_category="diagnostic"
             ),
+            # The last signal that started to match a profile and then broke
+            # off, with why, such as "Washer: note 2 of 2 lasted 20 ms, ...".
+            cv.Optional(CONF_NEAR_MISS): text_sensor.text_sensor_schema(
+                icon="mdi:ear-hearing-off", entity_category="diagnostic"
+            ),
         }
     ).extend(cv.COMPONENT_SCHEMA),
     _validate_names,
@@ -180,6 +186,9 @@ async def to_code(config):
     if CONF_LEARNED_SIGNAL in config:
         sens = await text_sensor.new_text_sensor(config[CONF_LEARNED_SIGNAL])
         cg.add(var.set_learned_sensor(sens))
+    if CONF_NEAR_MISS in config:
+        sens = await text_sensor.new_text_sensor(config[CONF_NEAR_MISS])
+        cg.add(var.set_near_miss_sensor(sens))
 
     for profile in config[CONF_PROFILES]:
         trigger = cg.new_Pvariable(profile[CONF_ID])
