@@ -47,7 +47,8 @@ substitutions:
   # averaged over 30 s) for run_min_time, then quiet for quiet_time. Silent if
   # a beep was detected in the last fallback_suppress_minutes, which must be
   # longer than quiet_time. Watch the "Sound level" sensor to pick run_level.
-  run_level: "-50"
+  # Measured with a Bosch WGB256A9NL: idle -84, washing -56 to -65, spinning -40.
+  run_level: "-70"
   run_min_time: 10min
   quiet_time: 5min
   fallback_suppress_minutes: "10"
@@ -303,6 +304,11 @@ script:
       - logger.log:
           format: "%s finished"
           args: [machine.c_str()]
+      # Clear it first, so the same machine finishing twice is a new state
+      # in Home Assistant's history and logbook too.
+      - text_sensor.template.publish:
+          id: last_finished
+          state: ""
       - text_sensor.template.publish:
           id: last_finished
           state: !lambda return machine;

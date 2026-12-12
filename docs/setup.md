@@ -157,6 +157,10 @@ quiet, in case a beep was missed.
 1. Watch the **Sound level** sensor through one cycle, on the device's page
    or in Home Assistant.
 2. Set `run_level` between the idle level and the level during washing.
+   The quiet parts of the wash count, not only the spin. In one room the
+   idle level was -84 dB and washing was -56 to -65 dB, so `run_level` is
+   `"-70"`. A TV or a conversation that stays above it for `run_min_time`
+   and then stops also counts as a machine finishing.
 3. Set `quiet_time` longer than the longest pause in your machine's program,
    so a soak phase does not count as the end.
 
