@@ -55,7 +55,9 @@ in the YAML from a phone recording.
    upright with the USB-C end facing down and the lid facing into the room.
 2. Open the device's page at `http://laundry-listener.local`. It shows the
    live log, the switches and the buttons. Everything below also works from
-   Home Assistant.
+   Home Assistant. The page has no password by default; to add one, uncomment
+   `auth` under `web_server` in `laundry-listener.yaml` and set `web_username`
+   and `web_password` in `secrets.yaml`.
 3. Turn on the **Learn mode** switch. The blue LED on the board blinks slowly
    while learn mode is on; it shows through a small hole in the lid.
 4. Make the washer play its signal twice, for example by playing a phone
