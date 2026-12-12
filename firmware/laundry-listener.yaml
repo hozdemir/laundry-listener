@@ -102,10 +102,11 @@ web_server:
   version: 3
 
 http_request:
-  timeout: 10s
+  timeout: 4s
 
 i2s_audio:
   - id: i2s_in
+# A request blocks the main loop; the detector buffers 2 s of audio, so keep this short.
     i2s_lrclk_pin: ${mic_ws_pin}
     i2s_bclk_pin: ${mic_sck_pin}
 

@@ -11,8 +11,9 @@ namespace esphome::beep_detector {
 
 static const char *const TAG = "beep_detector";
 
-// Room for the loop to stall (Wi-Fi, an HTTP notification) without losing audio.
-static const uint32_t RING_BUFFER_DURATION_MS = 500;
+// Room for the loop to stall without losing audio: an ntfy or Telegram request blocks it,
+// and the TLS handshake alone takes about a second on the C3. 2 s of 16 kHz audio is 64 KB.
+static const uint32_t RING_BUFFER_DURATION_MS = 2000;
 static const uint32_t MAX_FILL_DURATION_MS = 32;
 // Tones kept from one learn session; the last signal is taken from these.
 static const size_t MAX_HEARD = 64;
