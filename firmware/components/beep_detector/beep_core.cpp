@@ -419,6 +419,12 @@ Detector::Detector(const DetectorConfig &config, std::vector<Profile> profiles)
   // A pure tone puts |X|^2 = A^2 s1^2 / 4 into its bin and A^2 s2 / 2 into the
   // frame energy, so power * 2 s2 / (s1^2 energy) is 1 for a pure tone.
   this->tonality_scale_ = config.tonality * s1 * s1 / (2.0f * s2);
+  this->noisy_scale_ = NOISY_TONALITY * s1 * s1 / (2.0f * s2);
+  this->snr_scale_ = config.min_snr_db > 0.0f ? std::pow(10.0f, config.min_snr_db / 10.0f) : 0.0f;
+  const float frames_per_s = static_cast<float>(config.sample_rate) / config.frame_size;
+  this->floor_rise_ = std::pow(10.0f, FLOOR_RISE_DB_PER_S / 10.0f / frames_per_s);
+  // A pure tone 30 dB below min_level: a floor this low only matters until it rises.
+  this->floor_min_ = 1e-3f * (s1 * s1 / (2.0f * s2)) * this->min_energy_;
 
   this->matchers_.reserve(this->profiles_.size());
   for (const Profile &p : this->profiles_) {
@@ -434,6 +440,7 @@ Detector::Detector(const DetectorConfig &config, std::vector<Profile> profiles)
     }
     this->matchers_.emplace_back(p, std::move(channels));
   }
+  this->floors_.assign(this->trackers_.size(), -1.0f);  // -1: no frame seen yet
 }
 
 void Detector::set_debug_mode(bool on) {
@@ -475,7 +482,15 @@ void Detector::end_frame_() {
 
   for (size_t ch = 0; ch < this->trackers_.size(); ch++) {
     ToneTracker &t = this->trackers_[ch];
-    const bool on = t.take_power() >= tonal_power && loud;
+    const float power = t.take_power();
+    // The noise floor tracks the channel's quietest recent power: a steady hum
+    // or a running machine raises it, a beep is too short to.
+    float &floor = this->floors_[ch];
+    const bool clear = this->snr_scale_ > 0.0f && floor >= 0.0f && power >= this->snr_scale_ * floor &&
+                       power >= this->noisy_scale_ * energy;
+    floor = floor < 0.0f ? power : std::min(power, floor * this->floor_rise_);
+    floor = std::max(floor, this->floor_min_);
+    const bool on = loud && (power >= tonal_power || clear);
     ToneGate::Span span;
     if (!t.gate().step(on, this->frame_, this->config_.release_frames, &span))
       continue;

@@ -80,8 +80,9 @@ struct Result {
   std::vector<beep::NearMiss> misses;
 };
 
-Result run(std::vector<beep::Profile> profiles, const Audio &audio, bool learn = false) {
-  beep::Detector det(beep::DetectorConfig{}, std::move(profiles));
+Result run(std::vector<beep::Profile> profiles, const Audio &audio, bool learn = false,
+           const beep::DetectorConfig &cfg = beep::DetectorConfig{}) {
+  beep::Detector det(cfg, std::move(profiles));
   Result r;
   det.on_detected([&](size_t i) { r.fired.push_back(i); });
   det.on_learn([&](const beep::LearnedTone &t) { r.learned.push_back(t); });
@@ -124,6 +125,43 @@ void beeps_in_noise_at_0db_snr_detected() {
   const double tone_rms = 0.1 / std::sqrt(2.0);
   a.add_white_noise(tone_rms, 1);
   CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, a).fired == Fired{0});
+}
+
+// A running machine 10 dB louder than the beep: the tone holds about 9% of each
+// frame, under `tonality`, but stands well above its channel's noise floor.
+void beeps_under_louder_noise_detected() {
+  const double tone_rms = 0.1 / std::sqrt(2.0);
+  for (uint32_t seed = 1; seed <= 5; seed++) {
+    Audio a;
+    a.silence(3000).beeps(2700, 3, 300, 300).silence(2000);
+    a.add_white_noise(tone_rms * std::sqrt(10.0), seed);
+    CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, a).fired == Fired{0});
+    beep::DetectorConfig tonality_only;
+    tonality_only.min_snr_db = 0.0f;
+    CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, a, false, tonality_only).fired.empty());
+  }
+}
+
+// A steady whine at the beep frequency raises that channel's floor, so short
+// dips and swells in it are no beeps; neither are bursts of loud noise.
+void hum_and_bursts_never_detected() {
+  Audio hum;
+  hum.tone(2700, 20000, 0.02).add_white_noise(0.05, 4);
+  const size_t fs = static_cast<size_t>(FS);
+  for (size_t start = 4 * fs; start + fs < hum.x.size(); start += 2 * fs) {
+    for (size_t i = 0; i < fs / 4; i++)
+      hum.x[start + i] *= 1.8f;  // 250 ms swell, 5 dB
+  }
+  Audio bursts;
+  bursts.silence(4500);
+  std::mt19937 rng(5);
+  std::normal_distribution<float> n(0.0f, 0.3f);
+  for (size_t start = fs / 2; start + fs / 2 < bursts.x.size(); start += 6 * fs / 10) {
+    for (size_t i = 0; i < 3 * fs / 10; i++)
+      bursts.x[start + i] += n(rng);  // 300 ms of loud noise, 300 ms apart
+  }
+  CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, hum).fired.empty());
+  CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, bursts).fired.empty());
 }
 
 void noise_and_drum_never_detected() {
@@ -666,6 +704,8 @@ const Test TESTS[] = {
     {"short_echo_ignored", short_echo_ignored},
     {"near_miss_reported", near_miss_reported},
     {"gap_longer_than_max_gap_resets", gap_longer_than_max_gap_resets},
+    {"beeps_under_louder_noise_detected", beeps_under_louder_noise_detected},
+    {"hum_and_bursts_never_detected", hum_and_bursts_never_detected},
     {"recorded_washer_detected", recorded_washer_detected},
     {"recorded_dryer_detected", recorded_dryer_detected},
     {"recordings_learned", recordings_learned},

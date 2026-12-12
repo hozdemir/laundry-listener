@@ -35,6 +35,7 @@ class BeepDetector : public Component {
   void set_frame_size(uint16_t frame_size) { this->config_.frame_size = frame_size; }
   void set_min_level(float dbfs) { this->config_.min_level_dbfs = dbfs; }
   void set_tonality(float tonality) { this->config_.tonality = tonality; }
+  void set_min_snr(float db) { this->config_.min_snr_db = db; }
   void set_release_frames(uint8_t frames) { this->config_.release_frames = frames; }
   void add_profile(const std::string &name, uint32_t max_gap_ms, uint32_t cooldown_ms, Trigger<> *trigger);
   // Appends a note to the profile added last.

@@ -84,8 +84,10 @@ void BeepDetector::dump_config() {
                 "  Frame size: %u\n"
                 "  Min level: %.1f dBFS\n"
                 "  Tonality: %.2f\n"
+                "  Min SNR: %.0f dB\n"
                 "  Release frames: %u",
                 (unsigned) this->config_.frame_size, this->config_.min_level_dbfs, this->config_.tonality,
+                this->config_.min_snr_db,
                 (unsigned) this->config_.release_frames);
   for (size_t i = 0; i < this->detector_->profiles().size(); i++) {
     const beep::Profile &p = this->detector_->profiles()[i];

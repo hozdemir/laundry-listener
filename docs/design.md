@@ -42,7 +42,14 @@ I2S mic ──► frames ──► ToneTracker (one per frequency) ──► Ton
    filter is a single-bin DFT: it costs a few multiply-adds per sample, which
    fits the ESP32-C3's lack of a floating-point unit. A frame counts as "tone
    on" when the frame is loud enough (`min_level`, in dBFS) and the tonal ratio
-   is above `tonality`. The tracker bridges dropouts of up to
+   is above `tonality`. In a loud room, for example with the dryer running
+   while the washer beeps, the beep holds too small a share of the frame for
+   that. So a frame also counts when the tone stands `min_snr` (12 dB) above
+   that frequency's own noise floor and still holds 5% of the frame. The floor
+   follows the quietest recent power at that frequency: it drops at once and
+   rises 3 dB per second, so a running machine or a steady whine raises it
+   while a beep is too short to. The 5% keeps bursts of broadband noise out:
+   white noise puts about 1% in one bin. The tracker bridges dropouts of up to
    `release_frames` frames. When a tone ends, the tracker emits a `ToneEvent`.
 3. **PatternMatcher.** Each profile owns a small state machine that walks
    through the profile's notes. A matching tone advances it. A wrong tone or
@@ -91,7 +98,7 @@ struct LearnedTone {     // one tone heard in learn mode
   uint32_t gap_ms;       // since the previous learned tone ended
 };
 
-struct DetectorConfig {  // sample_rate, frame_size, min_level, tonality, release_frames
+struct DetectorConfig {  // sample_rate, frame_size, min_level, tonality, min_snr, release_frames
   ...
 };
 

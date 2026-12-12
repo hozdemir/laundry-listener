@@ -50,7 +50,17 @@ struct DetectorConfig {
   float min_level_dbfs{-70.0f};  // frame RMS, 0 dBFS = full-scale square wave
   float tonality{0.3f};          // share of frame energy at the tone, 1.0 = pure tone
   uint8_t release_frames{2};     // dropouts bridged inside one tone
+  // Second way for a frame to count as tone on, for beeps in a loud room: the
+  // tone stands this far above its own channel's noise floor and still holds
+  // NOISY_TONALITY of the frame. 0 turns it off.
+  float min_snr_db{12.0f};
 };
+
+// Share of the frame the tone must hold on the noise-floor path, about what a
+// tone 13 dB below broadband noise holds. White noise alone holds about 1%.
+static constexpr float NOISY_TONALITY = 0.05f;
+// How fast a channel's noise floor rises, in dB per second. It falls at once.
+static constexpr float FLOOR_RISE_DB_PER_S = 3.0f;
 
 static constexpr size_t MAX_CHANNELS = 32;  // channel sets are uint32_t bitmasks
 static constexpr size_t MAX_LEARNED_NOTES = 16;
@@ -245,6 +255,11 @@ class Detector {
   std::vector<int16_t> window_;  // Hann, Q15
   float min_energy_;             // windowed frame energy at min_level
   float tonality_scale_;         // power >= tonality_scale_ * energy means tonal
+  float noisy_scale_;            // the same at NOISY_TONALITY
+  float snr_scale_;              // power >= snr_scale_ * floor clears the noise floor, 0: off
+  float floor_rise_;             // per frame
+  float floor_min_;              // keeps a floor rising after digital silence
+  std::vector<float> floors_;    // per channel, power units
 
   DetectedCallback on_detected_;
   LearnCallback on_learn_;

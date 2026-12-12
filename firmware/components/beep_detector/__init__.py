@@ -24,6 +24,7 @@ CONF_FRAME_SIZE = "frame_size"
 CONF_LEARNED_SIGNAL = "learned_signal"
 CONF_MAX_GAP = "max_gap"
 CONF_MIN_DURATION = "min_duration"
+CONF_MIN_SNR = "min_snr"
 CONF_NEAR_MISS = "near_miss"
 CONF_NOTES = "notes"
 CONF_ON_DETECTED = "on_detected"
@@ -143,6 +144,11 @@ CONFIG_SCHEMA = cv.All(
                 cv.decibel, cv.Range(min=-96.0, max=0.0)
             ),
             cv.Optional(CONF_TONALITY, default=0.3): cv.percentage,
+            # A tone this far above its frequency's own noise floor also counts,
+            # so a beep is heard over a running machine. 0 dB turns it off.
+            cv.Optional(CONF_MIN_SNR, default=12.0): cv.All(
+                cv.decibel, cv.Range(min=0.0, max=40.0)
+            ),
             cv.Optional(CONF_RELEASE_FRAMES, default=2): cv.int_range(min=0, max=20),
             cv.Required(CONF_PROFILES): cv.All(
                 cv.ensure_list(PROFILE_SCHEMA), cv.Length(min=1)
@@ -182,6 +188,7 @@ async def to_code(config):
     cg.add(var.set_frame_size(config[CONF_FRAME_SIZE]))
     cg.add(var.set_min_level(config[CONF_MIN_LEVEL]))
     cg.add(var.set_tonality(config[CONF_TONALITY]))
+    cg.add(var.set_min_snr(config[CONF_MIN_SNR]))
     cg.add(var.set_release_frames(config[CONF_RELEASE_FRAMES]))
     if CONF_LEARNED_SIGNAL in config:
         sens = await text_sensor.new_text_sensor(config[CONF_LEARNED_SIGNAL])
