@@ -3,6 +3,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/hozdemir/laundry-listener/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/hozdemir/laundry-listener/actions/workflows/tests.yml/badge.svg"></a>
   <img alt="ESPHome" src="https://img.shields.io/badge/ESPHome-2026.6-000000?logo=esphome&logoColor=white">
   <img alt="ESP32-C3" src="https://img.shields.io/badge/board-ESP32--C3%20SuperMini-E7352C?logo=espressif&logoColor=white">
   <img alt="Home Assistant" src="https://img.shields.io/badge/Home%20Assistant-ready-41BDF5?logo=homeassistant&logoColor=white">
