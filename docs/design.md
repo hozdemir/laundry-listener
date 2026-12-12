@@ -44,11 +44,14 @@ I2S mic ──► frames ──► ToneTracker (one per frequency) ──► Ton
    on" when the frame is loud enough (`min_level`, in dBFS) and the tonal ratio
    is above `tonality`. In a loud room, for example with the dryer running
    while the washer beeps, the beep holds too small a share of the frame for
-   that. So a frame also counts when the tone stands `min_snr` (12 dB) above
+   that. So a frame also counts when the tone stands `min_snr` (10 dB) above
    that frequency's own noise floor and still holds 5% of the frame. The floor
-   follows the quietest recent power at that frequency: it drops at once and
-   rises 3 dB per second, so a running machine or a steady whine raises it
-   while a beep is too short to. The 5% keeps bursts of broadband noise out:
+   follows the quietest recent power at that frequency, smoothed over four
+   frames: it drops at once and rises 3 dB per second, so a running machine or
+   a steady whine raises it while a beep is too short to. Without the
+   smoothing the floor would sit in the deepest dips of the noise, and loud
+   noise around the beep frequency would pass for beeps. At 10 dB, simulated
+   noise concentrated around 2.2 kHz gave no false match in two hours. The 5% keeps bursts of broadband noise out:
    white noise puts about 1% in one bin. The tracker bridges dropouts of up to
    `release_frames` frames. When a tone ends, the tracker emits a `ToneEvent`.
 3. **PatternMatcher.** Each profile owns a small state machine that walks

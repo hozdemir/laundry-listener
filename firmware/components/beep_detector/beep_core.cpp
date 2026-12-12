@@ -441,6 +441,7 @@ Detector::Detector(const DetectorConfig &config, std::vector<Profile> profiles)
     this->matchers_.emplace_back(p, std::move(channels));
   }
   this->floors_.assign(this->trackers_.size(), -1.0f);  // -1: no frame seen yet
+  this->smoothed_.assign(this->trackers_.size(), 0.0f);
 }
 
 void Detector::set_debug_mode(bool on) {
@@ -483,12 +484,14 @@ void Detector::end_frame_() {
   for (size_t ch = 0; ch < this->trackers_.size(); ch++) {
     ToneTracker &t = this->trackers_[ch];
     const float power = t.take_power();
-    // The noise floor tracks the channel's quietest recent power: a steady hum
-    // or a running machine raises it, a beep is too short to.
+    // The noise floor tracks the channel's quietest recent (smoothed) power: a
+    // steady hum or a running machine raises it, a beep is too short to.
     float &floor = this->floors_[ch];
+    float &smoothed = this->smoothed_[ch];
     const bool clear = this->snr_scale_ > 0.0f && floor >= 0.0f && power >= this->snr_scale_ * floor &&
                        power >= this->noisy_scale_ * energy;
-    floor = floor < 0.0f ? power : std::min(power, floor * this->floor_rise_);
+    smoothed = floor < 0.0f ? power : smoothed + (power - smoothed) / FLOOR_SMOOTH_FRAMES;
+    floor = floor < 0.0f ? smoothed : std::min(smoothed, floor * this->floor_rise_);
     floor = std::max(floor, this->floor_min_);
     const bool on = loud && (power >= tonal_power || clear);
     ToneGate::Span span;

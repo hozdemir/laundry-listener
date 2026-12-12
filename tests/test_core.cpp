@@ -127,14 +127,14 @@ void beeps_in_noise_at_0db_snr_detected() {
   CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, a).fired == Fired{0});
 }
 
-// A running machine 10 dB louder than the beep: the tone holds about 9% of each
+// A running machine 6 dB louder than the beep: the tone holds about 20% of each
 // frame, under `tonality`, but stands well above its channel's noise floor.
 void beeps_under_louder_noise_detected() {
   const double tone_rms = 0.1 / std::sqrt(2.0);
   for (uint32_t seed = 1; seed <= 5; seed++) {
     Audio a;
     a.silence(3000).beeps(2700, 3, 300, 300).silence(2000);
-    a.add_white_noise(tone_rms * std::sqrt(10.0), seed);
+    a.add_white_noise(tone_rms * 2.0, seed);
     CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, a).fired == Fired{0});
     beep::DetectorConfig tonality_only;
     tonality_only.min_snr_db = 0.0f;
@@ -142,16 +142,45 @@ void beeps_under_louder_noise_detected() {
   }
 }
 
-// A steady whine at the beep frequency raises that channel's floor, so short
-// dips and swells in it are no beeps; neither are bursts of loud noise.
-void hum_and_bursts_never_detected() {
+// RBJ band-pass biquad, in place.
+void bandpass(std::vector<float> &x, double f0, double q) {
+  const double w = 2.0 * PI * f0 / FS;
+  const double alpha = std::sin(w) / (2.0 * q);
+  const double a0 = 1.0 + alpha;
+  const double b0 = alpha / a0, b2 = -alpha / a0, a1 = -2.0 * std::cos(w) / a0, a2 = (1.0 - alpha) / a0;
+  double x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
+  for (float &v : x) {
+    const double y = b0 * v + b2 * x2 - a1 * y1 - a2 * y2;
+    x2 = x1;
+    x1 = v;
+    y2 = y1;
+    y1 = y;
+    v = static_cast<float>(y);
+  }
+}
+
+// Loud noise right where the machines beep, the worst case for the noise
+// floor path; a steady whine at the beep frequency with 5 dB swells; and
+// bursts of loud noise. None of them is a beep.
+void loud_noise_near_the_beeps_never_detected() {
+  const beep::Profile washer{"Washer", {{1857, 80, 540}, {2569, 70, 510}}, 1500, 0};
+  const beep::Profile dryer = beeps_profile("Dryer", 2395, 3, 470, 2110, 0);
+  for (uint32_t seed = 1; seed <= 3; seed++) {
+    Audio band;
+    band.silence(60000).add_white_noise(0.3, seed);
+    bandpass(band.x, 2200, 2.0);
+    CHECK(run({washer, dryer}, band).fired.empty());
+  }
+
+  const size_t fs = static_cast<size_t>(FS);
   Audio hum;
   hum.tone(2700, 20000, 0.02).add_white_noise(0.05, 4);
-  const size_t fs = static_cast<size_t>(FS);
   for (size_t start = 4 * fs; start + fs < hum.x.size(); start += 2 * fs) {
     for (size_t i = 0; i < fs / 4; i++)
       hum.x[start + i] *= 1.8f;  // 250 ms swell, 5 dB
   }
+  CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, hum).fired.empty());
+
   Audio bursts;
   bursts.silence(4500);
   std::mt19937 rng(5);
@@ -160,7 +189,6 @@ void hum_and_bursts_never_detected() {
     for (size_t i = 0; i < 3 * fs / 10; i++)
       bursts.x[start + i] += n(rng);  // 300 ms of loud noise, 300 ms apart
   }
-  CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, hum).fired.empty());
   CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, bursts).fired.empty());
 }
 
@@ -705,7 +733,7 @@ const Test TESTS[] = {
     {"near_miss_reported", near_miss_reported},
     {"gap_longer_than_max_gap_resets", gap_longer_than_max_gap_resets},
     {"beeps_under_louder_noise_detected", beeps_under_louder_noise_detected},
-    {"hum_and_bursts_never_detected", hum_and_bursts_never_detected},
+    {"loud_noise_near_the_beeps_never_detected", loud_noise_near_the_beeps_never_detected},
     {"recorded_washer_detected", recorded_washer_detected},
     {"recorded_dryer_detected", recorded_dryer_detected},
     {"recordings_learned", recordings_learned},

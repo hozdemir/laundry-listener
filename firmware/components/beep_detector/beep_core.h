@@ -53,7 +53,7 @@ struct DetectorConfig {
   // Second way for a frame to count as tone on, for beeps in a loud room: the
   // tone stands this far above its own channel's noise floor and still holds
   // NOISY_TONALITY of the frame. 0 turns it off.
-  float min_snr_db{12.0f};
+  float min_snr_db{10.0f};
 };
 
 // Share of the frame the tone must hold on the noise-floor path, about what a
@@ -61,6 +61,10 @@ struct DetectorConfig {
 static constexpr float NOISY_TONALITY = 0.05f;
 // How fast a channel's noise floor rises, in dB per second. It falls at once.
 static constexpr float FLOOR_RISE_DB_PER_S = 3.0f;
+// The floor follows the channel's power smoothed over about this many frames:
+// the raw power of noise dips far below its mean now and then, and a floor
+// that took those dips would sit too low.
+static constexpr float FLOOR_SMOOTH_FRAMES = 4.0f;
 
 static constexpr size_t MAX_CHANNELS = 32;  // channel sets are uint32_t bitmasks
 static constexpr size_t MAX_LEARNED_NOTES = 16;
@@ -260,6 +264,7 @@ class Detector {
   float floor_rise_;             // per frame
   float floor_min_;              // keeps a floor rising after digital silence
   std::vector<float> floors_;    // per channel, power units
+  std::vector<float> smoothed_;  // per channel, power smoothed for the floor
 
   DetectedCallback on_detected_;
   LearnCallback on_learn_;
