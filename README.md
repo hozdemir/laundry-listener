@@ -219,7 +219,7 @@ cover the data shapes, the state table and the trade-offs.
 
 | Check | Result |
 |---|---|
-| Host tests (`tests/run.sh`) | Beeps found under noise 6 dB louder than the beep. No false matches in 60 s of noise and drum sound, 3 min of loud noise right around the beep frequencies, a steady whine at the beep frequency or bursts of loud noise. Interleaved washer and dryer beeps are kept apart. Phone recordings of real machines are detected from -20 to +30 dB. |
+| Host tests (`tests/run.sh`) | Beeps found at 0 dB SNR (6 dB louder noise with the experimental `min_snr`). No false matches in 60 s of noise and drum sound, 3 min of loud noise right around the beep frequencies, a steady whine at the beep frequency or bursts of loud noise. Interleaved washer and dryer beeps are kept apart. Phone recordings of real machines are detected from -20 to +30 dB. |
 | Firmware build for ESP32-C3 | RAM 14 %, flash 64 % |
 | Case fit checks (`cad/check_case.py`) | Pass on the defaults and on seven parameter variants |
 

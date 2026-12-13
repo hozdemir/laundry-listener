@@ -52,8 +52,9 @@ struct DetectorConfig {
   uint8_t release_frames{2};     // dropouts bridged inside one tone
   // Second way for a frame to count as tone on, for beeps in a loud room: the
   // tone stands this far above its own channel's noise floor and still holds
-  // NOISY_TONALITY of the frame. 0 turns it off.
-  float min_snr_db{10.0f};
+  // NOISY_TONALITY of the frame. 0, the default, turns it off: next to a real
+  // washer the splashing of the wash passed for notes (see docs/design.md).
+  float min_snr_db{0.0f};
 };
 
 // Share of the frame the tone must hold on the noise-floor path, about what a

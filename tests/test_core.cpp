@@ -127,6 +127,12 @@ void beeps_in_noise_at_0db_snr_detected() {
   CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, a).fired == Fired{0});
 }
 
+beep::DetectorConfig snr10() {
+  beep::DetectorConfig c;
+  c.min_snr_db = 10.0f;
+  return c;
+}
+
 // A running machine 6 dB louder than the beep: the tone holds about 20% of each
 // frame, under `tonality`, but stands well above its channel's noise floor.
 void beeps_under_louder_noise_detected() {
@@ -135,10 +141,8 @@ void beeps_under_louder_noise_detected() {
     Audio a;
     a.silence(3000).beeps(2700, 3, 300, 300).silence(2000);
     a.add_white_noise(tone_rms * 2.0, seed);
-    CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, a).fired == Fired{0});
-    beep::DetectorConfig tonality_only;
-    tonality_only.min_snr_db = 0.0f;
-    CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, a, false, tonality_only).fired.empty());
+    CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, a, false, snr10()).fired == Fired{0});
+    CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, a).fired.empty());  // off by default
   }
 }
 
@@ -169,7 +173,7 @@ void loud_noise_near_the_beeps_never_detected() {
     Audio band;
     band.silence(60000).add_white_noise(0.3, seed);
     bandpass(band.x, 2200, 2.0);
-    CHECK(run({washer, dryer}, band).fired.empty());
+    CHECK(run({washer, dryer}, band, false, snr10()).fired.empty());
   }
 
   const size_t fs = static_cast<size_t>(FS);
@@ -179,7 +183,7 @@ void loud_noise_near_the_beeps_never_detected() {
     for (size_t i = 0; i < fs / 4; i++)
       hum.x[start + i] *= 1.8f;  // 250 ms swell, 5 dB
   }
-  CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, hum).fired.empty());
+  CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, hum, false, snr10()).fired.empty());
 
   Audio bursts;
   bursts.silence(4500);
@@ -189,7 +193,7 @@ void loud_noise_near_the_beeps_never_detected() {
     for (size_t i = 0; i < 3 * fs / 10; i++)
       bursts.x[start + i] += n(rng);  // 300 ms of loud noise, 300 ms apart
   }
-  CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, bursts).fired.empty());
+  CHECK(run({beeps_profile("Washer", 2700, 3, 200, 500)}, bursts, false, snr10()).fired.empty());
 }
 
 void noise_and_drum_never_detected() {
