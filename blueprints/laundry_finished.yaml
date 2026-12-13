@@ -1,0 +1,49 @@
+blueprint:
+  name: Laundry finished
+  description: >-
+    Sends a push notification to one or more phones when Laundry Listener
+    hears a machine finish. In the message, `{{ machine }}` is the machine's
+    name as set in the firmware, such as Washer, Dryer or A machine.
+  domain: automation
+  source_url: https://github.com/hozdemir/laundry-listener/blob/main/blueprints/laundry_finished.yaml
+  input:
+    phones:
+      name: Phones
+      description: Phones with the Home Assistant app to notify.
+      selector:
+        device:
+          integration: mobile_app
+          multiple: true
+    title:
+      name: Title
+      default: Laundry
+      selector:
+        text:
+    message:
+      name: Message
+      description: >-
+        A template. To rename the machines, for example:
+        {{ {'Washer': 'Çamaşır makinesi', 'Dryer': 'Kurutma makinesi'}.get(machine, machine) }} bitti
+      default: "{{ machine }} finished"
+      selector:
+        text:
+          multiline: true
+
+mode: queued
+
+triggers:
+  - trigger: event
+    event_type: esphome.laundry_finished
+
+variables:
+  machine: "{{ trigger.event.data.machine }}"
+  phones: !input phones
+
+actions:
+  - repeat:
+      for_each: "{{ phones }}"
+      sequence:
+        - action: "notify.mobile_app_{{ device_attr(repeat.item, 'name') | slugify }}"
+          data:
+            title: !input title
+            message: !input message

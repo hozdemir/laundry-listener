@@ -167,22 +167,14 @@ Turn on any mix of channels:
 
 | Channel | How |
 |---|---|
-| **Home Assistant** | Add the device, allow it to perform actions, and use the automation below. |
+| **Home Assistant** | Add the device, allow it to perform actions, and import the blueprint below. |
 | **ntfy** | Set `ntfy_url` in `secrets.yaml` and `ntfy_enabled: "true"`. |
 | **Telegram** | Set `telegram_url` and `telegram_chat_id`, and `telegram_enabled: "true"`. |
 
-```yaml
-# Home Assistant automation: push to your phone
-alias: Laundry finished
-triggers:
-  - trigger: event
-    event_type: esphome.laundry_finished
-actions:
-  - action: notify.mobile_app_your_phone
-    data:
-      title: Laundry
-      message: "{{ trigger.event.data.machine }} finished"
-```
+[![Open your Home Assistant instance and import the blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhozdemir%2Flaundry-listener%2Fblob%2Fmain%2Fblueprints%2Flaundry_finished.yaml)
+
+The blueprint notifies the phones you pick. Its message is a template, so you
+can change the wording or the language.
 
 ## How it works
 
@@ -243,6 +235,7 @@ firmware/
   laundry-listener.yaml        device config, start here
   secrets.example.yaml         copy to secrets.yaml
   components/beep_detector/    ESPHome component; beep_core.* is the detector
+blueprints/                    Home Assistant notification blueprint
 tools/beep_analyze.py          find beeps in a WAV, print a profile
 tests/                         host tests; run tests/run.sh
   recordings/                  phone recordings of real machines

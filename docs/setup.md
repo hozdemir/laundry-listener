@@ -176,7 +176,28 @@ To turn the fallback off, set `run_level` to `"0"`.
    perform Home Assistant actions**.
 
 Each machine appears as an event entity, and every message fires an
-`esphome.laundry_finished` event. This automation sends it to your phone:
+`esphome.laundry_finished` event with the machine's name in `machine`.
+
+The easiest way to get a push notification is the blueprint:
+
+[![Open your Home Assistant instance and import the blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhozdemir%2Flaundry-listener%2Fblob%2Fmain%2Fblueprints%2Flaundry_finished.yaml)
+
+1. Click the button, or go to **Settings > Automations & scenes >
+   Blueprints**, choose **Import blueprint** and paste
+   `https://github.com/hozdemir/laundry-listener/blob/main/blueprints/laundry_finished.yaml`.
+2. Choose **Create automation** on the blueprint, pick your phones and save.
+
+The message is a template where `{{ machine }}` is the machine's name. To
+write it in another language, map the names, for example:
+
+```jinja
+{{ {'Washer': 'Çamaşır makinesi', 'Dryer': 'Kurutma makinesi'}.get(machine, machine) }} bitti
+```
+
+Keep the names in the firmware as they are: the learned profiles are stored
+under them.
+
+To write the automation yourself instead:
 
 ```yaml
 alias: Laundry finished
