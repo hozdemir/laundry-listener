@@ -16,3 +16,20 @@ jobs:
       - run: bash tests/run.sh
         env:
           PYTHON: python
+
+  # Builds the firmware with the example secrets, to catch a broken YAML or
+  # component schema before it reaches a device.
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: platformio-${{ hashFiles('requirements.txt') }}
+      - run: pip install "$(grep "^esphome==" requirements.txt)"
+      - run: cp firmware/secrets.example.yaml firmware/secrets.yaml
+      - run: esphome compile firmware/laundry-listener.yaml
